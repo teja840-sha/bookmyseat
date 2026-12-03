@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { ArrowLeft, CalendarDays, Check, Clock3, MapPin, Ticket, UserRound } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import SignInForm from "./sign-in-form";
@@ -279,16 +278,16 @@ export default function ShowBooking({ slug }: { slug: string }) {
 
   function signedIn(email: string) { setAccountEmail(email); setSigninOpen(false); if (show?.queue_enabled) void refreshQueue(slug); }
 
-  if (loading) return <main className="site-shell"><header className="topbar"><Link href="/" className="wordmark"><span className="wordmark-mark"><Ticket size={19} /></span><span>bookmyseat</span></Link></header><div className="show-loading" /></main>;
-  if (loadError || !show) return <main className="site-shell"><header className="topbar"><Link href="/" className="wordmark"><span className="wordmark-mark"><Ticket size={19} /></span><span>bookmyseat</span></Link></header><div className="empty-state show-unavailable"><h3>{loadError || "This show isn't available."}</h3><p>Head back to the shows in your city.</p><Link className="primary-button" href="/">Browse shows</Link></div></main>;
+  if (loading) return <main className="site-shell"><header className="topbar"><a href="/" className="wordmark"><span className="wordmark-mark"><Ticket size={19} /></span><span>bookmyseat</span></a></header><div className="show-loading" /></main>;
+  if (loadError || !show) return <main className="site-shell"><header className="topbar"><a href="/" className="wordmark"><span className="wordmark-mark"><Ticket size={19} /></span><span>bookmyseat</span></a></header><div className="empty-state show-unavailable"><h3>{loadError || "This show isn't available."}</h3><p>Head back to the shows in your city.</p><a className="primary-button" href="/">Browse shows</a></div></main>;
 
   return <main className="site-shell booking-shell">
     <header className="topbar booking-topbar">
-      <Link href="/" className="wordmark"><span className="wordmark-mark"><Ticket size={19} /></span><span>bookmyseat</span></Link>
-      <div className="topbar-actions"><Link href="/tickets" className="nav-link"><Ticket size={17} /><span>My tickets</span></Link><Link href="/account" className="account-button" aria-label="Your account"><UserRound size={18} /></Link></div>
+      <a href="/" className="wordmark"><span className="wordmark-mark"><Ticket size={19} /></span><span>bookmyseat</span></a>
+      <div className="topbar-actions"><a href="/tickets" className="nav-link"><Ticket size={17} /><span>My tickets</span></a><a href="/account" className="account-button" aria-label="Your account"><UserRound size={18} /></a></div>
     </header>
 
-    <Link href="/" className="back-link"><ArrowLeft size={16} /> All shows</Link>
+    <a href="/" className="back-link"><ArrowLeft size={16} /> All shows</a>
     <section className="show-heading">
         <div className="show-heading-copy"><p className="eyebrow">{show.category ?? "Live event"} · {show.city}</p><h1>{show.title}</h1><p className="show-description">{show.description}</p><div className="show-meta"><span><CalendarDays size={17} />{dateTime(show.starts_at)}</span><span><MapPin size={17} />{show.venue_name}{show.venue_address ? ` · ${show.venue_address}` : ""}</span></div></div>
       <div className="show-poster" style={show.poster_url ? { backgroundImage: `linear-gradient(180deg,transparent 55%,rgba(9,13,24,.3)),url("${show.poster_url}")` } : undefined}><span className="poster-orbit"><i /><i /><i /></span></div>
@@ -297,7 +296,7 @@ export default function ShowBooking({ slug }: { slug: string }) {
     {show.queue_enabled && queue?.state !== "admitted" && queue?.state !== "checked_out" ? <section className="queue-card">
       <div className="queue-art" aria-hidden="true"><span /><span /><span /><span /><span /></div>
       {!accountEmail ? <><p className="eyebrow">Tickets are in high demand</p><h2>Sign in to take your place.</h2><p>We’ll keep your place here while seats become available.</p><button className="primary-button" onClick={() => setSigninOpen(true)}>Sign in</button></> : queue?.state === "waiting" ? <><p className="eyebrow">Tickets are in high demand</p><h2>You’re in the queue.</h2><p>{queue.people_ahead === 0 ? "You’re next. We’ll bring you in as soon as seats open up." : `${queue.people_ahead ?? "A few"} people ahead of you. Keep this page open and we’ll let you know when it’s your turn.`}</p><span className="queue-live"><i /> Your place is saved</span></> : <><p className="eyebrow">Tickets are in high demand</p><h2>Get ready to choose your seats.</h2><p>When your turn comes, you’ll have a few minutes to pick seats and check out.</p><button className="primary-button" disabled={queueBusy} onClick={() => void enterQueue()}>{queueBusy ? "Joining…" : "Join the queue"}</button></>}
-    </section> : show.queue_enabled && queue?.state === "checked_out" && !hold ? <section className="queue-card"><p className="eyebrow">Your booking</p><h2>Your seats are held.</h2><p>Open My tickets or return to the tab where you chose your seats.</p><Link className="primary-button" href="/tickets">View my tickets</Link></section> : <>
+    </section> : show.queue_enabled && queue?.state === "checked_out" && !hold ? <section className="queue-card"><p className="eyebrow">Your booking</p><h2>Your seats are held.</h2><p>Open My tickets or return to the tab where you chose your seats.</p><a className="primary-button" href="/tickets">View my tickets</a></section> : <>
       <section className="seat-picker-section">
         <div className="seat-picker-title"><div><p className="eyebrow">Choose your seats</p><h2>The room, your view.</h2></div><div className="map-view-toggle" role="group" aria-label="Seat map view"><button className={view === "map" ? "selected" : ""} onClick={() => setView("map")}>Seat map</button><button className={view === "3d" ? "selected" : ""} onClick={() => setView("3d")}>3D view</button></div></div>
         <div className="seat-legend"><span><i className="legend-available" />Available</span><span><i className="legend-selected" />Selected</span><span><i className="legend-held" />Being chosen</span><span><i className="legend-sold" />Sold</span></div>
@@ -319,8 +318,8 @@ export default function ShowBooking({ slug }: { slug: string }) {
 
     {hold && !bookingId && <section className="hold-notice"><div className="hold-clock"><Clock3 size={18} /><span>{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}</span></div><div><strong>Your seats are held for you.</strong><p>Finish payment before the timer runs out.</p></div><button className="text-button" disabled={busy} onClick={() => void releaseSeats()}>Release seats</button></section>}
     {message && <div className="booking-message" role="status">{message}</div>}
-    {bookingId && <div className="booking-success" role="status"><span><Check size={20} /></span><div><strong>You’re going.</strong><p>Your booking is confirmed.</p></div><Link className="primary-button" href="/tickets">View tickets</Link></div>}
+    {bookingId && <div className="booking-success" role="status"><span><Check size={20} /></span><div><strong>You’re going.</strong><p>Your booking is confirmed.</p></div><a className="primary-button" href="/tickets">View tickets</a></div>}
     {signinOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSigninOpen(false); }}><section className="signin-modal" role="dialog" aria-modal="true" aria-labelledby="signin-title"><button className="modal-close" onClick={() => setSigninOpen(false)} aria-label="Close sign in">×</button><SignInForm onSignedIn={signedIn} /></section></div>}
-    <footer className="site-footer"><span>bookmyseat</span><span>Good nights, made easy.</span><Link href="/for-organizers">For organizers</Link></footer>
+    <footer className="site-footer"><span>bookmyseat</span><span>Good nights, made easy.</span><a href="/for-organizers">For organizers</a></footer>
   </main>;
 }

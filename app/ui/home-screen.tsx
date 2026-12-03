@@ -1,7 +1,6 @@
 "use client";
 
 import { CalendarDays, Check, ChevronDown, MapPin, Search, Ticket, UserRound } from "lucide-react";
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 type EventItem = {
@@ -162,7 +161,7 @@ export default function HomeScreen() {
   return (
     <main className="site-shell">
       <header className="topbar">
-        <Link href="/" className="wordmark" aria-label="BookMySeat home"><span className="wordmark-mark"><Ticket size={19} strokeWidth={2.1} /></span><span>bookmyseat</span></Link>
+        <a href="/" className="wordmark" aria-label="BookMySeat home"><span className="wordmark-mark"><Ticket size={19} strokeWidth={2.1} /></span><span>bookmyseat</span></a>
         <div className="topbar-actions">
           <div className="city-picker" ref={cityPickerRef}>
             <button
@@ -221,8 +220,8 @@ export default function HomeScreen() {
               </div> : <p className="city-picker-no-results" role="status">No cities found. Try another name.</p>}
             </div>}
           </div>
-          <Link href="/tickets" className="nav-link"><Ticket size={17} /><span>My tickets</span></Link>
-          <Link href="/account" className="account-button" aria-label="Your account"><UserRound size={18} /></Link>
+          <a href="/tickets" className="nav-link"><Ticket size={17} /><span>My tickets</span></a>
+          <a href="/account" className="account-button" aria-label="Your account"><UserRound size={18} /></a>
         </div>
       </header>
 
@@ -258,14 +257,14 @@ export default function HomeScreen() {
         {loading && <div className="event-grid" aria-label="Loading shows"><div className="event-skeleton" /><div className="event-skeleton" /></div>}
         {!loading && loadError && <div className="notice-card"><h3>Shows aren’t loading right now.</h3><p>Give it a moment and try again.</p><button className="text-button" onClick={() => setReload((value) => value + 1)}>Try again</button></div>}
         {!loading && !loadError && visibleEvents.length > 0 && <div className="event-grid">
-          {visibleEvents.map((event) => <Link href={`/shows/${encodeURIComponent(event.slug)}`} className="event-card" key={event.id}>
+          {visibleEvents.map((event) => <a href={`/shows/${encodeURIComponent(event.slug)}`} className="event-card" key={event.id}>
             <div className="event-poster" style={event.poster_url ? { backgroundImage: `linear-gradient(180deg, transparent 44%, rgba(9,13,24,.55)), url("${event.poster_url}")` } : undefined}>
               {!event.poster_url && <div className="poster-orbit"><span /><span /><span /></div>}
               <span className="poster-category">{event.category ?? "Live"}</span>
             </div>
             <div className="event-card-info"><div><h3>{event.title}</h3><p>{formatShowDate(event.starts_at)}</p><p>{event.venue_name} · {event.city}</p></div><div className="event-price"><span>{event.available_count > 0 ? "From" : "Availability"}</span><strong>{event.available_count > 0 && event.min_price_minor !== null ? formatPrice(event.min_price_minor, event.currency) : "Sold out"}</strong></div></div>
             <span className="event-card-cta">{event.available_count > 0 ? "Find seats" : "See show"}</span>
-          </Link>)}
+          </a>)}
         </div>}
         {!loading && !loadError && visibleEvents.length === 0 && <div className="empty-state">
           <div className="empty-icon"><Ticket size={23} /></div>
@@ -275,7 +274,7 @@ export default function HomeScreen() {
         </div>}
       </section>
 
-      <footer className="site-footer"><span>bookmyseat</span><span>Good nights, made easy.</span><Link href="/for-organizers">For organizers</Link></footer>
+      <footer className="site-footer"><span>bookmyseat</span><span>Good nights, made easy.</span><a href="/for-organizers">For organizers</a></footer>
     </main>
   );
 }

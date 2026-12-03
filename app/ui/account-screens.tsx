@@ -1,7 +1,6 @@
 "use client";
 
 import { ArrowLeft, CalendarDays, Printer, Ticket, UserRound } from "lucide-react";
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
 import SignInForm from "./sign-in-form";
@@ -70,21 +69,21 @@ export default function AccountScreen({ tickets = false }: { tickets?: boolean }
   async function signOut() { await fetch("/api/auth/sign-out", { method: "POST" }); setEmail(""); setItems([]); }
 
   return <main className="site-shell account-shell">
-    <header className="topbar"><Link href="/" className="wordmark"><span className="wordmark-mark"><Ticket size={19} /></span><span>bookmyseat</span></Link><div className="topbar-actions"><Link href="/tickets" className="nav-link"><Ticket size={17} /><span>My tickets</span></Link><Link href="/account" className="account-button" aria-label="Your account"><UserRound size={18} /></Link></div></header>
-    <Link href="/" className="back-link"><ArrowLeft size={16} /> Back to shows</Link>
+    <header className="topbar"><a href="/" className="wordmark"><span className="wordmark-mark"><Ticket size={19} /></span><span>bookmyseat</span></a><div className="topbar-actions"><a href="/tickets" className="nav-link"><Ticket size={17} /><span>My tickets</span></a><a href="/account" className="account-button" aria-label="Your account"><UserRound size={18} /></a></div></header>
+    <a href="/" className="back-link"><ArrowLeft size={16} /> Back to shows</a>
     <section className="account-heading"><p className="eyebrow">{tickets ? "Your plans" : "Your account"}</p><h1>{tickets ? "My tickets" : "Account"}</h1><p>{tickets ? "Your bookings, all in one place." : "Sign in to keep your bookings together."}</p></section>
     {loading ? <div className="account-loading" /> : !email ? <section className="account-panel"><SignInForm onSignedIn={() => void load()} /></section> : tickets ? <>
       {error && <p className="form-error" role="alert">{error}</p>}
       {bookings.length ? <><div className="history-tabs" role="tablist" aria-label="Ticket history">{(["upcoming", "past", "all"] as const).map((filter) => <button key={filter} role="tab" aria-selected={historyFilter === filter} className={historyFilter === filter ? "active" : ""} onClick={() => setHistoryFilter(filter)}>{filter === "upcoming" ? "Upcoming" : filter === "past" ? "Past shows" : "All tickets"}</button>)}</div><div className="ticket-list">{visibleBookings.map((booking) => <article className="ticket-card" key={booking.booking_id}>
-        <header className="ticket-card-header"><div><p className="ticket-event-date"><CalendarDays size={15} />{showDate(booking.starts_at)}</p><h2>{booking.title}</h2><p>{booking.venue_name} · {booking.city}</p></div><div className="ticket-card-side"><strong>{money(booking.total_minor, booking.currency)}</strong><span className={`booking-status ${booking.booking_status}`}>{booking.booking_status === "confirmed" ? "Confirmed" : booking.booking_status.replaceAll("_", " ")}</span><Link href={`/shows/${encodeURIComponent(booking.slug)}`} className="ticket-detail-link">Show details</Link><button className="calendar-button" onClick={() => addToCalendar(booking)}><CalendarDays size={14} /> Add to calendar</button></div></header>
+        <header className="ticket-card-header"><div><p className="ticket-event-date"><CalendarDays size={15} />{showDate(booking.starts_at)}</p><h2>{booking.title}</h2><p>{booking.venue_name} · {booking.city}</p></div><div className="ticket-card-side"><strong>{money(booking.total_minor, booking.currency)}</strong><span className={`booking-status ${booking.booking_status}`}>{booking.booking_status === "confirmed" ? "Confirmed" : booking.booking_status.replaceAll("_", " ")}</span><a href={`/shows/${encodeURIComponent(booking.slug)}`} className="ticket-detail-link">Show details</a><button className="calendar-button" onClick={() => addToCalendar(booking)}><CalendarDays size={14} /> Add to calendar</button></div></header>
         <div className="ticket-seat-list">{booking.seats.map((seat) => <div className="issued-ticket" key={seat.ticket_id}>
           {qrImages[seat.ticket_id] ? <img className="ticket-qr" src={qrImages[seat.ticket_id]} alt={`Entry QR code for ${seat.section_name}, row ${seat.row_label}, seat ${seat.seat_number}`} /> : <div className="ticket-qr ticket-qr-pending"><Ticket size={20} /></div>}
           <div className="issued-ticket-details"><span className="eyebrow">{seat.section_name}</span><strong>Row {seat.row_label} · Seat {seat.seat_number}</strong><span className={`booking-status ${seat.ticket_status}`}>{seat.ticket_status === "valid" ? "Ready to scan" : seat.ticket_status.replaceAll("_", " ")}</span><small>Ticket {seat.ticket_id.slice(-8).toUpperCase()}</small></div>
         </div>)}</div>
         <button className="ticket-print" onClick={() => window.print()}><Printer size={15} /> Print tickets</button>
-      </article>)}</div>{visibleBookings.length === 0 && <div className="history-empty">No {historyFilter === "upcoming" ? "upcoming" : "past"} shows in your tickets.</div>}</> : <div className="empty-state"><div className="empty-icon"><Ticket size={23} /></div><h3>No tickets yet.</h3><p>When you book a show, it’ll appear here.</p><Link href="/" className="text-button">Find a show</Link></div>}
+      </article>)}</div>{visibleBookings.length === 0 && <div className="history-empty">No {historyFilter === "upcoming" ? "upcoming" : "past"} shows in your tickets.</div>}</> : <div className="empty-state"><div className="empty-icon"><Ticket size={23} /></div><h3>No tickets yet.</h3><p>When you book a show, it’ll appear here.</p><a href="/" className="text-button">Find a show</a></div>}
       <div className="account-signed-in"><span>Signed in as <strong>{email}</strong></span><button className="text-button" onClick={() => void signOut()}>Sign out</button></div>
-    </> : <section className="account-panel profile-panel"><div className="profile-avatar"><UserRound size={22} /></div><div><p className="eyebrow">Signed in as</p><h2>{email}</h2><p>Your booking details and tickets are linked to this address.</p></div><div className="profile-actions"><Link className="primary-button" href="/tickets">View my tickets</Link><button className="text-button" onClick={() => void signOut()}>Sign out</button></div></section>}
-    <footer className="site-footer"><span>bookmyseat</span><span>Good nights, made easy.</span><Link href="/for-organizers">For organizers</Link></footer>
+    </> : <section className="account-panel profile-panel"><div className="profile-avatar"><UserRound size={22} /></div><div><p className="eyebrow">Signed in as</p><h2>{email}</h2><p>Your booking details and tickets are linked to this address.</p></div><div className="profile-actions"><a className="primary-button" href="/tickets">View my tickets</a><button className="text-button" onClick={() => void signOut()}>Sign out</button></div></section>}
+    <footer className="site-footer"><span>bookmyseat</span><span>Good nights, made easy.</span><a href="/for-organizers">For organizers</a></footer>
   </main>;
 }
