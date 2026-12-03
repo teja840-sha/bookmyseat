@@ -1,0 +1,73 @@
+# BookMySeat
+
+A ticketing product for real events: discover a show, choose seats from its published map, reserve the complete selection, pay through Razorpay, and receive one-use tickets. Organizers and authorized channel partners publish and read the same BookMySeat inventory pool through the API.
+
+The customer app does not contain a fixture show or a successful-payment simulator. The catalog remains empty until an operator publishes real event data. Payment and email actions fail closed when their runtime credentials are absent.
+
+## Product surfaces
+
+- `/` — city selection, search, date filtering, and published events.
+- `/shows/{slug}` — show details, 2D seat map, optional 3D seat view, live availability refresh, admission line when enabled, sign-in, seat hold, and checkout.
+- `/account` — email OTP account access.
+- `/tickets` — upcoming and past bookings, one QR per seat, print, and calendar export.
+- `GET /api/events`, `GET /api/events/{slug}/seats` — public catalog and availability.
+- `/api/v1/*` — authenticated partner catalog, seat maps, admission, holds, paid confirmation, release, and check-in.
+- `/api/admin/*` — operator-only event, partner, listing, and venue-device provisioning.
+
+## Local setup
+
+Requirements: Node.js `>=22.13.0`.
+
+```sh
+npm ci
+npm run build
+```
+
+For local development, run `npm run build` once to create `dist/server/wrangler.json`, then apply each migration in order to the local preview database:
+
+```sh
+node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_bitter_zzzax.sql
+```
+
+Repeat for every pending SQL migration, then start the app with `npm run dev`.
+
+## Runtime configuration
+
+Keep values in the hosting provider’s secret store. Do not commit `.dev.vars`, `.env`, API keys, or event buyer data.
+
+Required for a sellable customer flow:
+
+- `SESSION_SECRET` — at least 32 random bytes; signs secure, HTTP-only customer sessions.
+- `OTP_PEPPER` — at least 32 random bytes; hashes sign-in codes and rate-limit identifiers.
+- `TICKET_SIGNING_SECRET` — at least 32 random bytes; signs ticket QR payloads.
+- `RESEND_API_KEY`, `RESEND_FROM` — deliver sign-in codes and idempotent booking confirmation emails.
+- `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` — create and verify Razorpay orders/payments.
+- `RAZORPAY_WEBHOOK_SECRET` — verify the raw Razorpay webhook body. Configure the Razorpay endpoint as `/api/webhooks/razorpay` and subscribe to `payment.captured`.
+
+Required for operator and partner workflows:
+
+- `ADMIN_API_KEY` — operator event/channel/device provisioning key.
+- `PARTNER_KEY_PEPPER` — signs partner API key digests and pseudonymous partner account IDs.
+
+Razorpay and Resend credentials are not configured in this checkout. Until they are added to the Site secret store, customer sign-in and paid checkout return a clear unavailable state; no payment or ticket success is fabricated.
+
+Missing credentials never turn checkout into a fake success. `/api/health` reports configured capabilities without exposing values.
+
+## Publish a real show
+
+The operator API accepts an actual event, cancellation policy, price schedule, and seat map. Send a unique `Idempotency-Key` with `POST /api/admin/events`; see the full payload and seat coordinate rules in [API.md](docs/API.md). A published event must include bookable inventory and an organizer’s cancellation/refund policy.
+
+The operator must control the listed inventory. `central` inventory means BookMySeat is the venue’s active source of truth. `allocated` means the organizer has set aside that exact block for BookMySeat and its connected channels. The current app does not connect to BookMyShow, District, Paytm, venue POS, or any other marketplace; do not publish those same seats here unless the venue has given BookMySeat control or a verified exclusive allocation.
+
+## Architecture and launch readiness
+
+- [DESIGN.md](DESIGN.md) explains the inventory model, state transitions, queue, payment saga, channel boundary, failure cases, and scale limits.
+- [API.md](docs/API.md) is the operator and partner API guide.
+- [GO_LIVE.md](docs/GO_LIVE.md) records the operator, payment, inventory, policy and rollout requirements.
+- [OpenAPI 3.1](public/openapi.yaml) is the machine-readable API contract.
+
+## Quality commands
+
+- `npm run build` — deployable Worker and app build.
+- `npx tsc --noEmit` — TypeScript check.
+- `npm run db:generate` — regenerate schema migration from `db/schema.ts`; review generated SQL before applying it.
