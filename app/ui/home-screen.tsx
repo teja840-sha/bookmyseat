@@ -2,6 +2,7 @@
 
 import { CalendarDays, Check, ChevronDown, MapPin, Search, Ticket, UserRound } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { eventArtwork } from "./event-artwork";
 
 type EventItem = {
   id: string;
@@ -44,6 +45,7 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [reload, setReload] = useState(0);
+  const [failedPosters, setFailedPosters] = useState<Record<string, boolean>>({});
   const cityPickerRef = useRef<HTMLDivElement>(null);
   const cityTriggerRef = useRef<HTMLButtonElement>(null);
   const citySearchRef = useRef<HTMLInputElement>(null);
@@ -227,9 +229,9 @@ export default function HomeScreen() {
 
       <section className="intro-wrap">
         <div className="intro-copy">
-          <p className="eyebrow">Nights worth remembering</p>
-          <h1>Go where the<br /><em>good nights are.</em></h1>
-          <p className="intro-subtitle">Find your next live show, pick your seats, and make a night of it.</p>
+          <p className="eyebrow">Live near you</p>
+          <h1>Find a show.</h1>
+          <p className="intro-subtitle">Choose a show, then pick the seats you want.</p>
           <div className="searchbar">
             <Search size={19} aria-hidden="true" />
             <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Artist, event or venue" aria-label="Search events" />
@@ -237,33 +239,28 @@ export default function HomeScreen() {
           </div>
         </div>
         <div className="intro-art" aria-hidden="true">
-          <div className="art-halo" />
-          <div className="art-beam art-beam-one" />
-          <div className="art-beam art-beam-two" />
-          <div className="art-stage"><span /><span /><span /><span /><span /></div>
-          <div className="art-seat-row art-seat-row-one">{Array.from({ length: 9 }, (_, i) => <i key={i} />)}</div>
-          <div className="art-seat-row art-seat-row-two">{Array.from({ length: 11 }, (_, i) => <i key={i} />)}</div>
-          <div className="art-seat-row art-seat-row-three">{Array.from({ length: 13 }, (_, i) => <i key={i} />)}</div>
-          <span className="art-caption">MAKE IT A NIGHT</span>
+          <img src="/artwork/live-music.jpg" alt="" />
         </div>
       </section>
 
       <section className="events-section" aria-labelledby="events-heading">
         <div className="section-heading">
-          <div><p className="eyebrow">Your city, live</p><h2 id="events-heading">Find a show</h2></div>
+          <div><p className="eyebrow">{city === "All cities" ? "Across India" : city}</p><h2 id="events-heading">Now booking</h2></div>
           <label className="date-filter"><CalendarDays size={17} /><span className="sr-only">Filter by date</span><input type="date" value={date} onChange={(event) => setDate(event.target.value)} aria-label="Filter by date" /></label>
         </div>
 
         {loading && <div className="event-grid" aria-label="Loading shows"><div className="event-skeleton" /><div className="event-skeleton" /></div>}
         {!loading && loadError && <div className="notice-card"><h3>Shows aren’t loading right now.</h3><p>Give it a moment and try again.</p><button className="text-button" onClick={() => setReload((value) => value + 1)}>Try again</button></div>}
         {!loading && !loadError && visibleEvents.length > 0 && <div className="event-grid">
-          {visibleEvents.map((event) => <a href={`/shows/${encodeURIComponent(event.slug)}`} className="event-card" key={event.id}>
-            <div className="event-poster" style={event.poster_url ? { backgroundImage: `linear-gradient(180deg, transparent 44%, rgba(9,13,24,.55)), url("${event.poster_url}")` } : undefined}>
-              {!event.poster_url && <div className="poster-orbit"><span /><span /><span /></div>}
+          {visibleEvents.slice(0, 1).map((event) => <a href={`/shows/${encodeURIComponent(event.slug)}`} className="event-card featured-event" key={event.id}>
+            <div className="event-poster">
+              <img className="event-poster-image" src={event.poster_url && !failedPosters[event.id] ? event.poster_url : eventArtwork(event.category)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => { if (event.poster_url && !failedPosters[event.id]) setFailedPosters((current) => ({ ...current, [event.id]: true })); }} />
               <span className="poster-category">{event.category ?? "Live"}</span>
             </div>
-            <div className="event-card-info"><div><h3>{event.title}</h3><p>{formatShowDate(event.starts_at)}</p><p>{event.venue_name} · {event.city}</p></div><div className="event-price"><span>{event.available_count > 0 ? "From" : "Availability"}</span><strong>{event.available_count > 0 && event.min_price_minor !== null ? formatPrice(event.min_price_minor, event.currency) : "Sold out"}</strong></div></div>
-            <span className="event-card-cta">{event.available_count > 0 ? "Find seats" : "See show"}</span>
+            <div className="event-card-copy">
+              <div className="event-card-info"><div><h3>{event.title}</h3><p className="event-date">{formatShowDate(event.starts_at)}</p><p>{event.venue_name} · {event.city}</p></div><div className="event-price"><span>{event.available_count > 0 ? "Tickets from" : "Availability"}</span><strong>{event.available_count > 0 && event.min_price_minor !== null ? formatPrice(event.min_price_minor, event.currency) : "Sold out"}</strong></div></div>
+              <span className="event-card-cta">{event.available_count > 0 ? "Choose seats" : "View show"}</span>
+            </div>
           </a>)}
         </div>}
         {!loading && !loadError && visibleEvents.length === 0 && <div className="empty-state">

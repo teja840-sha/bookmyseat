@@ -18,7 +18,7 @@ The machine-readable contract is [`/openapi.yaml`](/openapi.yaml). All amounts a
 
 `ends_at` is optional. When supplied, it must be later than `starts_at`; ticket QR codes remain valid through the event end plus 12 hours. Calendar exports omit an end time when the organizer has not provided one rather than inventing a duration.
 
-Seat `x` and `y` coordinates are finite values from -100 to 100 and must be unique within the submitted map. Each seat ID is unique within its event; section, row, and seat number are also unique. The current 3D and 2D maps consume these coordinates and labels. Increment `seat_map_version` in a controlled map-update workflow before introducing a map mutation; stale clients are rejected by the hold endpoint.
+Seat `x` and `y` coordinates are finite values from -100 to 100 and must be unique within the submitted map. Each seat ID is unique within its event; section, row, and seat number are also unique. The 2D and optional 3D seat views use the same seat IDs and availability; 3D positions are fitted from the venue coordinates. Increment `seat_map_version` in a controlled map-update workflow before introducing a map mutation; stale clients are rejected by the hold endpoint.
 
 ## Partner onboarding
 

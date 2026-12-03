@@ -7,7 +7,7 @@ The customer app does not contain a fixture show or a successful-payment simulat
 ## Product surfaces
 
 - `/` — city selection, search, date filtering, and published events.
-- `/shows/{slug}` — show details, 2D seat map, optional 3D seat view, live availability refresh, admission line when enabled, sign-in, seat hold, and checkout.
+- `/shows/{slug}` — show details, a section-and-row seat map with an optional interactive 3D view, live availability refresh, admission line when enabled, sign-in, seat hold, and checkout.
 - `/account` — Google sign-in, account profile, and ticket history.
 - `/tickets` — upcoming and past bookings, one QR per seat, print, and calendar export.
 - `GET /api/events`, `GET /api/events/{slug}/seats` — public catalog and availability.
