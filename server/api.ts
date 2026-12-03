@@ -3,6 +3,9 @@ type Env = {
   DB?: D1;
   SESSION_SECRET?: string;
   OTP_PEPPER?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  PUBLIC_SITE_URL?: string;
   PARTNER_KEY_PEPPER?: string;
   ADMIN_API_KEY?: string;
   TICKET_SIGNING_SECRET?: string;
@@ -71,6 +74,37 @@ async function sessionUser(request: Request, secret?: string) {
 function cookieHeader(token: string, secure: boolean) {
   return `bms_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secure ? "; Secure" : ""}`;
 }
+function readCookie(request: Request, name: string) {
+  return (request.headers.get("cookie") ?? "").split(";").map((part) => part.trim()).find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1) ?? "";
+}
+function googleFlowCookie(state: string, value: string, secure: boolean, maxAge = 600) {
+  return `bms_google_oauth_${state}=${value}; Path=/api/auth/google; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? "; Secure" : ""}`;
+}
+function redirectWithCookies(location: string, cookies: string[]) {
+  const headers = new Headers({ location, "cache-control": "no-store" });
+  for (const cookie of cookies) headers.append("set-cookie", cookie);
+  return new Response(null, { status: 302, headers });
+}
+function appOrigin(request: Request, env: Env) {
+  try {
+    const origin = env.PUBLIC_SITE_URL ? new URL(env.PUBLIC_SITE_URL).origin : new URL(request.url).origin;
+    if (env.PUBLIC_SITE_URL && !origin.startsWith("https://")) return null;
+    return origin;
+  } catch { return null; }
+}
+function safeReturnPath(value: string | null, origin: string) {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return "/account";
+  try {
+    const target = new URL(value, origin);
+    if (target.origin !== origin || target.pathname.startsWith("/api/")) return "/account";
+    return `${target.pathname}${target.search}${target.hash}`;
+  } catch { return "/account"; }
+}
+function signInResultPath(path: string, code: string, origin: string) {
+  const target = new URL(path, origin);
+  target.searchParams.set("signin", code);
+  return `${target.pathname}${target.search}${target.hash}`;
+}
 function requestIsSameSite(request: Request) {
   const origin = request.headers.get("origin");
   try { if (origin && new URL(origin).origin !== new URL(request.url).origin) return false; }
@@ -97,8 +131,12 @@ export async function handleApi(request: Request, env: Env): Promise<Response | 
   const db = getDb(env);
 
   if (path === "/api/health" && request.method === "GET") {
-    return reply({ status: db ? "ready" : "degraded", capabilities: { catalog: Boolean(db), email_sign_in: Boolean(env.SESSION_SECRET && env.RESEND_API_KEY && env.RESEND_FROM), payments: Boolean(db && env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET && env.RAZORPAY_WEBHOOK_SECRET) } }, db ? 200 : 503);
+    return reply({ status: db ? "ready" : "degraded", capabilities: { catalog: Boolean(db), google_sign_in: Boolean(db && env.SESSION_SECRET && env.SESSION_SECRET.length >= 32 && env.OTP_PEPPER && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), email_confirmations: Boolean(env.RESEND_API_KEY && env.RESEND_FROM), payments: Boolean(db && env.RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET && env.RAZORPAY_WEBHOOK_SECRET) } }, db ? 200 : 503);
   }
+  if (path === "/api/auth/google/status" && request.method === "GET") {
+    return reply({ enabled: Boolean(db && env.SESSION_SECRET && env.SESSION_SECRET.length >= 32 && env.OTP_PEPPER && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) });
+  }
+  if (path === "/api/auth/google/start" && request.method === "GET") return startGoogleSignIn(request, env);
   if (!db) return unavailable();
 
   if (path === "/api/admin/events" && request.method === "POST") return createEvent(request, env, db);
@@ -162,8 +200,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response | 
     } catch { return unavailable(); }
   }
 
-  if (path === "/api/auth/request-code" && request.method === "POST") return requestCode(request, env, db);
-  if (path === "/api/auth/verify-code" && request.method === "POST") return verifyCode(request, env, db);
+  if (path === "/api/auth/google/callback" && request.method === "GET") return finishGoogleSignIn(request, env, db);
   if (path === "/api/auth/sign-out" && request.method === "POST") return reply({ ok: true }, 200, { "set-cookie": `bms_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${new URL(request.url).protocol === "https:" ? "; Secure" : ""}` });
   if (path === "/api/account" && request.method === "GET") {
     const userId = await sessionUser(request, env.SESSION_SECRET);
@@ -493,65 +530,134 @@ async function partnerBookingTickets(db: D1, env: Env, bookingId: string, channe
   return reply({ confirmed: true, booking: { id: booking.id, event_id: booking.event_id, title: booking.title, starts_at: booking.starts_at, total_minor: booking.total_minor, currency: booking.currency }, tickets: await Promise.all(tickets.results.map(async (ticket) => ({ ticket_id: ticket.id, section: ticket.section_name, row: ticket.row_label, seat: ticket.seat_number, qr_token: await createTicketToken(ticket.id, ticket.valid_until, env.TICKET_SIGNING_SECRET!) }))) });
 }
 
-async function requestCode(request: Request, env: Env, db: D1) {
-  if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32 || !env.OTP_PEPPER || !env.RESEND_API_KEY || !env.RESEND_FROM) return fail("Email sign-in is not configured yet.", 503, "sign_in_not_configured");
-  const data = await bodyJson<{ email?: string }>(request);
-  const email = data?.email?.trim().toLowerCase();
-  if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Enter a valid email address.");
-  const emailKey = await digest(env.OTP_PEPPER, email);
-  const ip = request.headers.get("cf-connecting-ip") ?? "unknown";
-  const ipKey = await digest(env.OTP_PEPPER, ip);
-  const minute = Math.floor(now() / 60);
-  try {
-    await db.batch([
-      db.prepare("DELETE FROM auth_rate_limits WHERE (scope_key LIKE 'queue-poll:%' AND bucket<?) OR (scope_key NOT LIKE 'queue-poll:%' AND bucket<?)").bind(Math.floor(now() / 5) - 17_280, minute - 1_440),
-      db.prepare("DELETE FROM auth_challenges WHERE expires_at<? OR (consumed_at IS NOT NULL AND consumed_at<?)").bind(now() - 86_400, now() - 86_400),
-      db.prepare("INSERT INTO auth_rate_limits(scope_key,bucket,count) VALUES(?,?,1) ON CONFLICT(scope_key,bucket) DO UPDATE SET count=count+1").bind(`email:${emailKey}`, minute),
-      db.prepare("INSERT INTO auth_rate_limits(scope_key,bucket,count) VALUES(?,?,1) ON CONFLICT(scope_key,bucket) DO UPDATE SET count=count+1").bind(`ip:${ipKey}`, minute),
-    ]);
-    const limits = await db.prepare("SELECT scope_key,count FROM auth_rate_limits WHERE bucket=? AND scope_key IN (?,?)").bind(minute, `email:${emailKey}`, `ip:${ipKey}`).all<{ scope_key: string; count: number }>();
-    if (limits.results.some((entry) => entry.count > (entry.scope_key.startsWith("email:") ? 3 : 8))) return fail("Too many sign-in codes were requested. Wait a minute and try again.", 429, "rate_limited");
-    const codeArray = new Uint32Array(1); crypto.getRandomValues(codeArray);
-    const code = String(codeArray[0] % 1_000_000).padStart(6, "0");
-    const challengeId = id();
-    const codeDigest = await digest(env.OTP_PEPPER, `${challengeId}:${code}`);
-    await db.prepare("INSERT INTO auth_challenges(id,email,email_key,code_digest,expires_at,ip_key) VALUES(?,?,?,?,?,?)").bind(challengeId, email, emailKey, codeDigest, now() + 300, ipKey).run();
-    const sent = await fetch("https://api.resend.com/emails", { method: "POST", headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, "content-type": "application/json" }, body: JSON.stringify({ from: env.RESEND_FROM, to: [email], subject: "Your BookMySeat sign-in code", text: `Your sign-in code is ${code}. It expires in 5 minutes. If you did not request it, you can ignore this email.` }) });
-    if (!sent.ok) {
-      await db.prepare("UPDATE auth_challenges SET consumed_at=unixepoch() WHERE id=?").bind(challengeId).run();
-      return fail("We couldn't send that code. Please try again shortly.", 502, "email_delivery_failed");
-    }
-    return reply({ sent: true, expires_in_seconds: 300 });
-  } catch { return unavailable(); }
+async function startGoogleSignIn(request: Request, env: Env) {
+  const origin = appOrigin(request, env);
+  if (!origin) return fail("Google sign-in is temporarily unavailable.", 503, "google_sign_in_unavailable");
+  const requestUrl = new URL(request.url);
+  const returnTo = safeReturnPath(requestUrl.searchParams.get("return_to"), origin);
+  const secure = origin.startsWith("https://");
+  if (requestUrl.origin !== origin) {
+    const canonical = new URL("/api/auth/google/start", origin);
+    canonical.searchParams.set("return_to", returnTo);
+    return redirectWithCookies(canonical.toString(), []);
+  }
+  if (!env.DB || !env.SESSION_SECRET || env.SESSION_SECRET.length < 32 || !env.OTP_PEPPER || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+    const target = new URL(signInResultPath(returnTo, "google_unavailable", origin), origin).toString();
+    return redirectWithCookies(target, []);
+  }
+
+  const state = randomToken();
+  const verifier = randomToken();
+  const challenge = await sha256(verifier);
+  const flow = `${state}.${verifier}.${b64(enc.encode(returnTo))}`;
+  const callback = new URL("/api/auth/google/callback", origin).toString();
+  const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  authUrl.searchParams.set("client_id", env.GOOGLE_CLIENT_ID);
+  authUrl.searchParams.set("redirect_uri", callback);
+  authUrl.searchParams.set("response_type", "code");
+  authUrl.searchParams.set("scope", "openid email profile");
+  authUrl.searchParams.set("state", state);
+  authUrl.searchParams.set("code_challenge", challenge);
+  authUrl.searchParams.set("code_challenge_method", "S256");
+  authUrl.searchParams.set("prompt", "select_account");
+  return redirectWithCookies(authUrl.toString(), [googleFlowCookie(state, flow, secure)]);
 }
 
-async function verifyCode(request: Request, env: Env, db: D1) {
-  if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32 || !env.OTP_PEPPER) return fail("Email sign-in is not configured yet.", 503, "sign_in_not_configured");
-  const data = await bodyJson<{ email?: string; code?: string }>(request);
-  const email = data?.email?.trim().toLowerCase();
-  const code = data?.code?.trim();
-  if (!email || !code || !/^\d{6}$/.test(code)) return fail("Enter the six-digit code from your email.");
+async function finishGoogleSignIn(request: Request, env: Env, db: D1) {
+  const origin = appOrigin(request, env);
+  if (!origin) return fail("Google sign-in is temporarily unavailable.", 503, "google_sign_in_unavailable");
+  const secure = origin.startsWith("https://");
+  const url = new URL(request.url);
+  const state = url.searchParams.get("state") ?? "";
+  const cookieName = /^[A-Za-z0-9_-]{20,64}$/.test(state) ? `bms_google_oauth_${state}` : "";
+  const clearCookie = cookieName ? googleFlowCookie(state, "", secure, 0) : "";
+  const flowParts = cookieName ? readCookie(request, cookieName).split(".") : [];
+  const [expectedState, verifier, returnToken] = flowParts;
+  let returnTo = "/account";
   try {
+    if (returnToken) returnTo = safeReturnPath(new TextDecoder().decode(fromB64(returnToken)), origin);
+  } catch { returnTo = "/account"; }
+  if (!expectedState || !verifier || !returnToken || !state || !equal(enc.encode(expectedState), enc.encode(state))) {
+    const target = new URL(signInResultPath(returnTo, "invalid_request", origin), origin).toString();
+    return redirectWithCookies(target, clearCookie ? [clearCookie] : []);
+  }
+  if (url.searchParams.has("error") || !url.searchParams.get("code")) {
+    const target = new URL(signInResultPath(returnTo, "cancelled", origin), origin).toString();
+    return redirectWithCookies(target, clearCookie ? [clearCookie] : []);
+  }
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET || !env.SESSION_SECRET || env.SESSION_SECRET.length < 32 || !env.OTP_PEPPER) {
+    const target = new URL(signInResultPath(returnTo, "google_unavailable", origin), origin).toString();
+    return redirectWithCookies(target, clearCookie ? [clearCookie] : []);
+  }
+
+  try {
+    const callback = new URL("/api/auth/google/callback", origin).toString();
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        client_id: env.GOOGLE_CLIENT_ID,
+        client_secret: env.GOOGLE_CLIENT_SECRET,
+        code: url.searchParams.get("code")!,
+        code_verifier: verifier,
+        grant_type: "authorization_code",
+        redirect_uri: callback,
+      }),
+    });
+    if (!tokenResponse.ok) throw new Error("Google token exchange failed");
+    const token = await tokenResponse.json() as { access_token?: unknown; token_type?: unknown };
+    if (typeof token.access_token !== "string" || token.token_type !== "Bearer") throw new Error("Google token response invalid");
+    const profileResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
+      headers: { authorization: `Bearer ${token.access_token}` },
+    });
+    if (!profileResponse.ok) throw new Error("Google profile request failed");
+    const profile = await profileResponse.json() as { sub?: unknown; email?: unknown; email_verified?: unknown };
+    const email = typeof profile.email === "string" ? profile.email.trim().toLowerCase() : "";
+    if (typeof profile.sub !== "string" || !profile.sub || profile.sub.length > 255 || profile.email_verified !== true || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Google profile is not verified");
+
     const emailKey = await digest(env.OTP_PEPPER, email);
-    const challenge = await db.prepare("SELECT id,code_digest,expires_at,attempts FROM auth_challenges WHERE email_key=? AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1").bind(emailKey).first<{ id: string; code_digest: string; expires_at: number; attempts: number }>();
-    if (!challenge || challenge.expires_at <= now() || challenge.attempts >= 5) return fail("That code has expired. Request a new one.", 400, "code_expired");
-    const supplied = await digest(env.OTP_PEPPER, `${challenge.id}:${code}`);
-    if (!equal(enc.encode(supplied), enc.encode(challenge.code_digest))) {
-      await db.prepare("UPDATE auth_challenges SET attempts=attempts+1 WHERE id=? AND consumed_at IS NULL").bind(challenge.id).run();
-      return fail("That code doesn't match. Check your email and try again.", 400, "invalid_code");
+    let customer = await db.prepare(`SELECT c.id,c.status,c.email_key FROM customer_identities ci
+      JOIN customers c ON c.id=ci.customer_id WHERE ci.provider='google' AND ci.provider_subject=?`)
+      .bind(profile.sub).first<{ id: string; status: string; email_key: string }>();
+    if (customer && customer.status === "active" && customer.email_key !== emailKey) {
+      const refreshed = await db.prepare(`UPDATE customers SET email=?,email_key=?,updated_at=unixepoch()
+        WHERE id=? AND NOT EXISTS(SELECT 1 FROM customers WHERE email_key=? AND id<>?) RETURNING id,status,email_key`)
+        .bind(email, emailKey, customer.id, emailKey, customer.id)
+        .first<{ id: string; status: string; email_key: string }>();
+      if (!refreshed) {
+        const target = new URL(signInResultPath(returnTo, "account_conflict", origin), origin).toString();
+        return redirectWithCookies(target, [clearCookie]);
+      }
+      customer = refreshed;
     }
-    const consumed = await db.prepare("UPDATE auth_challenges SET consumed_at=unixepoch() WHERE id=? AND consumed_at IS NULL AND expires_at>unixepoch() AND attempts<5 RETURNING id").bind(challenge.id).first();
-    if (!consumed) return fail("That code has already been used. Request a new one.", 409, "code_already_used");
-    let customer = await db.prepare("SELECT id FROM customers WHERE email_key=?").bind(emailKey).first<{ id: string }>();
     if (!customer) {
-      const customerId = id();
-      await db.prepare("INSERT OR IGNORE INTO customers(id,email,email_key) VALUES(?,?,?)").bind(customerId, email, emailKey).run();
-      customer = await db.prepare("SELECT id FROM customers WHERE email_key=?").bind(emailKey).first<{ id: string }>();
+      customer = await db.prepare("SELECT id,status,email_key FROM customers WHERE email_key=?").bind(emailKey).first<{ id: string; status: string; email_key: string }>();
+      if (!customer) {
+        await db.prepare("INSERT OR IGNORE INTO customers(id,email,email_key,status) VALUES(?,?,?,'active')").bind(id(), email, emailKey).run();
+        customer = await db.prepare("SELECT id,status,email_key FROM customers WHERE email_key=?").bind(emailKey).first<{ id: string; status: string; email_key: string }>();
+      }
+      if (customer?.status === "active") {
+        await db.prepare(`INSERT OR IGNORE INTO customer_identities(id,customer_id,provider,provider_subject,email_at_link)
+          VALUES(?,?,'google',?,?)`).bind(id(), customer.id, profile.sub, email).run();
+        const linkedIdentity = await db.prepare("SELECT customer_id FROM customer_identities WHERE provider='google' AND provider_subject=?")
+          .bind(profile.sub).first<{ customer_id: string }>();
+        if (!linkedIdentity || linkedIdentity.customer_id !== customer.id) {
+          const target = new URL(signInResultPath(returnTo, "account_conflict", origin), origin).toString();
+          return redirectWithCookies(target, [clearCookie]);
+        }
+      }
     }
-    if (!customer) return unavailable();
+    if (!customer || customer.status !== "active") {
+      const target = new URL(signInResultPath(returnTo, "account_unavailable", origin), origin).toString();
+      return redirectWithCookies(target, [clearCookie]);
+    }
     const session = await signSession(customer.id, env.SESSION_SECRET);
-    return reply({ signed_in: true }, 200, { "set-cookie": cookieHeader(session, new URL(request.url).protocol === "https:") });
-  } catch { return unavailable(); }
+    const target = new URL(returnTo, origin).toString();
+    return redirectWithCookies(target, [cookieHeader(session, secure), clearCookie]);
+  } catch {
+    const target = new URL(signInResultPath(returnTo, "google_failed", origin), origin).toString();
+    return redirectWithCookies(target, clearCookie ? [clearCookie] : []);
+  }
 }
 
 async function listTickets(request: Request, env: Env, db: D1) {

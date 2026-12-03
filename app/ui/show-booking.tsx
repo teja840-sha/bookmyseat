@@ -64,6 +64,10 @@ export default function ShowBooking({ slug }: { slug: string }) {
   const [bookingId, setBookingId] = useState("");
   const [loadError, setLoadError] = useState("");
 
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("signin")) setSigninOpen(true);
+  }, []);
+
   const refreshSeats = useCallback(async (eventSlug: string) => {
     const response = await fetch(`/api/events/${encodeURIComponent(eventSlug)}/seats`, { cache: "no-store" });
     if (!response.ok) return;
@@ -276,7 +280,6 @@ export default function ShowBooking({ slug }: { slug: string }) {
     finally { setBusy(false); }
   }
 
-  function signedIn(email: string) { setAccountEmail(email); setSigninOpen(false); if (show?.queue_enabled) void refreshQueue(slug); }
 
   if (loading) return <main className="site-shell"><header className="topbar"><a href="/" className="wordmark"><span className="wordmark-mark"><Ticket size={19} /></span><span>bookmyseat</span></a></header><div className="show-loading" /></main>;
   if (loadError || !show) return <main className="site-shell"><header className="topbar"><a href="/" className="wordmark"><span className="wordmark-mark"><Ticket size={19} /></span><span>bookmyseat</span></a></header><div className="empty-state show-unavailable"><h3>{loadError || "This show isn't available."}</h3><p>Head back to the shows in your city.</p><a className="primary-button" href="/">Browse shows</a></div></main>;
@@ -319,7 +322,7 @@ export default function ShowBooking({ slug }: { slug: string }) {
     {hold && !bookingId && <section className="hold-notice"><div className="hold-clock"><Clock3 size={18} /><span>{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}</span></div><div><strong>Your seats are held for you.</strong><p>Finish payment before the timer runs out.</p></div><button className="text-button" disabled={busy} onClick={() => void releaseSeats()}>Release seats</button></section>}
     {message && <div className="booking-message" role="status">{message}</div>}
     {bookingId && <div className="booking-success" role="status"><span><Check size={20} /></span><div><strong>You’re going.</strong><p>Your booking is confirmed.</p></div><a className="primary-button" href="/tickets">View tickets</a></div>}
-    {signinOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSigninOpen(false); }}><section className="signin-modal" role="dialog" aria-modal="true" aria-labelledby="signin-title"><button className="modal-close" onClick={() => setSigninOpen(false)} aria-label="Close sign in">×</button><SignInForm onSignedIn={signedIn} /></section></div>}
+    {signinOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSigninOpen(false); }}><section className="signin-modal" role="dialog" aria-modal="true" aria-labelledby="signin-title"><button className="modal-close" onClick={() => setSigninOpen(false)} aria-label="Close sign in">×</button><SignInForm returnTo={`/shows/${encodeURIComponent(slug)}`} /></section></div>}
     <footer className="site-footer"><span>bookmyseat</span><span>Good nights, made easy.</span><a href="/for-organizers">For organizers</a></footer>
   </main>;
 }

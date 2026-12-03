@@ -91,39 +91,46 @@ paths:
         - $ref: '#/components/parameters/Slug'
       responses:
         '200': { description: Current place or admission token }
-  /api/auth/request-code:
-    post:
+  /api/auth/google/status:
+    get:
       tags: [Customer]
-      summary: Email a one-time sign-in code
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email]
-              properties:
-                email: { type: string, format: email, maxLength: 254 }
+      summary: Check whether Google sign-in is configured
       responses:
-        '200': { description: Code sent; response does not disclose whether an account existed }
-        '429': { $ref: '#/components/responses/Error' }
-  /api/auth/verify-code:
-    post:
+        '200':
+          description: Sign-in readiness without exposing credential values
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enabled]
+                properties:
+                  enabled: { type: boolean }
+  /api/auth/google/start:
+    get:
       tags: [Customer]
-      summary: Verify a one-time code and set the customer session cookie
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [email, code]
-              properties:
-                email: { type: string, format: email }
-                code: { type: string, pattern: '^[0-9]{6}$' }
+      summary: Start Google OAuth sign-in
+      parameters:
+        - in: query
+          name: return_to
+          schema: { type: string }
+          description: Same-origin application path to open after sign-in; unsafe paths fall back to /account.
       responses:
-        '200': { description: Signed in; sets HttpOnly SameSite cookie }
-        '400': { $ref: '#/components/responses/Error' }
+        '302': { description: Redirect to Google; state and PKCE verifier are held in a short-lived HttpOnly cookie. }
+  /api/auth/google/callback:
+    get:
+      tags: [Customer]
+      summary: Complete Google OAuth sign-in
+      parameters:
+        - in: query
+          name: code
+          required: true
+          schema: { type: string }
+        - in: query
+          name: state
+          required: true
+          schema: { type: string }
+      responses:
+        '302': { description: Validate state, exchange the code with PKCE, and redirect to the saved same-origin path. On success, set a customer session cookie; on error, return to sign-in with an error code. }
   /api/auth/sign-out:
     post:
       tags: [Customer]

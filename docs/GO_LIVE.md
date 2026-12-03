@@ -1,6 +1,6 @@
 # Go live
 
-BookMySeat has a real D1 inventory ledger, customer account flow, Razorpay order and capture verification, signed tickets, venue scan API, partner API and operator publishing API. This checkout does not contain live gateway credentials or a real venue's authorized inventory. Keep sales disabled until the setup below is complete.
+BookMySeat has a real D1 inventory ledger, Google OAuth customer flow, Razorpay order and capture verification, signed tickets, venue scan API, partner API and operator publishing API. This checkout does not contain live OAuth/payment credentials or a real venue's authorized inventory. Keep sales disabled until the setup below is complete.
 
 ## 1. Connect payment and email
 
@@ -9,9 +9,12 @@ Add these values in the Site's production secret store. Never commit them or pas
 | Secret | Purpose |
 | --- | --- |
 | `SESSION_SECRET` | Sign customer sessions. Generate at least 32 random bytes. |
-| `OTP_PEPPER` | Hash OTP codes, emails and rate-limit identifiers. |
+| `OTP_PEPPER` | Derive stable customer email identity keys so Google sign-in can find existing bookings. |
 | `TICKET_SIGNING_SECRET` | Sign ticket QR payloads. |
-| `RESEND_API_KEY` | Deliver sign-in and booking confirmation email. |
+| `GOOGLE_CLIENT_ID` | Google OAuth Web application client ID. |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth Web application client secret. |
+| `PUBLIC_SITE_URL` | Canonical HTTPS site origin. Add `${PUBLIC_SITE_URL}/api/auth/google/callback` to the Google OAuth client's authorized redirect URIs. |
+| `RESEND_API_KEY` | Deliver booking confirmation email. |
 | `RESEND_FROM` | Verified sender address in Resend. |
 | `RAZORPAY_KEY_ID` | Public checkout key ID for the chosen Razorpay account and mode. |
 | `RAZORPAY_KEY_SECRET` | Create orders and verify payment status. |
@@ -19,7 +22,7 @@ Add these values in the Site's production secret store. Never commit them or pas
 | `ADMIN_API_KEY` | Provision organizers, events, channels, devices and refund retries. |
 | `PARTNER_KEY_PEPPER` | Hash partner credentials and channel-specific buyer references. |
 
-The application rejects paid checkout when the Razorpay keys are missing. Do not switch to live keys until the account is enabled for the payment methods being sold, including UPI and cards. Test Mode is useful for validating the provider callback and webhook contract; it is not a production sale and must never be presented as one.
+The application rejects customer sign-in when the Google OAuth client or stable email identity pepper is missing and rejects paid checkout when the Razorpay keys are missing. Google sign-in uses a per-tab state cookie and PKCE, verifies the email through Google's userinfo endpoint, and stores the Google subject against the existing customer ID. A verified email change updates that same customer when the new email is unclaimed; conflicting accounts are never merged automatically. OAuth tokens are not persisted. Do not switch to live Razorpay keys until the account is enabled for the payment methods being sold, including UPI and cards. Test Mode is useful for validating the provider callback and webhook contract; it is not a production sale and must never be presented as one.
 
 Register `https://bookmyseat-tickets.glacialsundae16.chatgpt.site/api/webhooks/razorpay` in Razorpay and subscribe to `payment.captured`. Copy that webhook's signing secret into `RAZORPAY_WEBHOOK_SECRET`. Check an actual captured payment and a replayed webhook in the Razorpay dashboard before opening a real sale.
 
@@ -41,7 +44,7 @@ This build supports the first two. It does not have a production connector to Bo
 
 The Site deployment applies pending D1 migrations before publishing the Worker. Review the SQL and Drizzle snapshot files in `drizzle/`; each migration is ordered and schema-only. Local preview migrations use `.wrangler/state` and are separate from hosted D1.
 
-After deployment, call `GET /api/health`. It must report the database, sign-in, email and payment capabilities as configured before opening paid sales. Publish one organizer-approved event, inspect its public catalog and seat map, then create and release one hold using the production inventory. Do not use a sample show or copy live seats into a test event.
+After deployment, call `GET /api/health`. It must report the database, Google sign-in, booking email and payment capabilities as configured before opening paid sales. Publish one organizer-approved event, inspect its public catalog and seat map, then create and release one hold using the production inventory. Do not use a sample show or copy live seats into a test event.
 
 ## 4. Confirm operations and customer policy
 
@@ -64,6 +67,7 @@ Queue admission is durable and fair across configured channels, but its position
 ## Current launch blockers
 
 - Production secrets are not present in this checkout.
+- A Google OAuth web client has not been provisioned or authorized for the production callback.
 - A real organizer, event, inventory map and venue authorization have not been supplied.
 - Official external marketplace or venue POS integrations are not connected.
 - Final legal text, support details, settlement terms and production-scale load limits must be supplied and reviewed by the operator.

@@ -16,7 +16,7 @@ The current implementation supports BookMySeat central inventory and explicitly 
 
 ```mermaid
 flowchart LR
-  U[Customer browser] -->|OTP, catalog, seat map| W[Cloudflare Worker]
+  U[Customer browser] -->|Google OAuth, catalog, seat map| W[Cloudflare Worker]
   P[Authorized ticketing partner] -->|Bearer API key, idempotency key| W
   V[Venue scanner] -->|Venue device key, signed QR| W
   O[Operator] -->|Admin API key, real event data| W
@@ -29,6 +29,8 @@ flowchart LR
 ```
 
 The Worker is the only write gateway. Site authentication and payment secrets stay server-side. HAProxy is not part of this edge-hosted product; a proxy does not solve shared-seat ownership or payment reconciliation.
+
+Google sign-in uses authorization code flow with PKCE, a per-tab state cookie, and verified email. The Google subject is linked to the existing customer ID, so a later Google email change does not split ticket history. A conflicting email already owned by another customer is not silently merged. OAuth tokens are used for the callback and are not persisted; the Site keeps only the provider subject and normalized email identity key needed to recover the account.
 
 ## Inventory model
 

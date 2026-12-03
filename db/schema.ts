@@ -12,6 +12,18 @@ export const customers = sqliteTable("customers", {
   createdAt: createdAt(), updatedAt: updatedAt(),
 });
 
+export const customerIdentities = sqliteTable("customer_identities", {
+  id: text("id").primaryKey(),
+  customerId: text("customer_id").notNull().references(() => customers.id),
+  provider: text("provider", { enum: ["google"] }).notNull(),
+  providerSubject: text("provider_subject").notNull(),
+  emailAtLink: text("email_at_link").notNull(),
+  createdAt: createdAt(),
+}, (table) => [
+  uniqueIndex("customer_identity_subject").on(table.provider, table.providerSubject),
+  uniqueIndex("customer_identity_provider_customer").on(table.provider, table.customerId),
+]);
+
 export const organizers = sqliteTable("organizers", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),

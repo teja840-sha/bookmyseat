@@ -22,6 +22,13 @@
       "when": 1796328302163,
       "tag": "0002_elite_cerebro",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796331703178,
+      "tag": "0003_tough_scrambler",
+      "breakpoints": true
     }
   ]
 }

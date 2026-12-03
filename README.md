@@ -8,7 +8,7 @@ The customer app does not contain a fixture show or a successful-payment simulat
 
 - `/` — city selection, search, date filtering, and published events.
 - `/shows/{slug}` — show details, 2D seat map, optional 3D seat view, live availability refresh, admission line when enabled, sign-in, seat hold, and checkout.
-- `/account` — email OTP account access.
+- `/account` — Google sign-in, account profile, and ticket history.
 - `/tickets` — upcoming and past bookings, one QR per seat, print, and calendar export.
 - `GET /api/events`, `GET /api/events/{slug}/seats` — public catalog and availability.
 - `/api/v1/*` — authenticated partner catalog, seat maps, admission, holds, paid confirmation, release, and check-in.
@@ -38,9 +38,11 @@ Keep values in the hosting provider’s secret store. Do not commit `.dev.vars`,
 Required for a sellable customer flow:
 
 - `SESSION_SECRET` — at least 32 random bytes; signs secure, HTTP-only customer sessions.
-- `OTP_PEPPER` — at least 32 random bytes; hashes sign-in codes and rate-limit identifiers.
+- `OTP_PEPPER` — at least 32 random bytes; preserves stable customer identity keys for existing accounts.
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` — Google OAuth web client credentials. Register `PUBLIC_SITE_URL/api/auth/google/callback` as an authorized redirect URI.
+- `PUBLIC_SITE_URL` — canonical HTTPS origin used for the OAuth callback and safe return paths.
 - `TICKET_SIGNING_SECRET` — at least 32 random bytes; signs ticket QR payloads.
-- `RESEND_API_KEY`, `RESEND_FROM` — deliver sign-in codes and idempotent booking confirmation emails.
+- `RESEND_API_KEY`, `RESEND_FROM` — deliver idempotent booking confirmation emails.
 - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` — create and verify Razorpay orders/payments.
 - `RAZORPAY_WEBHOOK_SECRET` — verify the raw Razorpay webhook body. Configure the Razorpay endpoint as `/api/webhooks/razorpay` and subscribe to `payment.captured`.
 
@@ -49,7 +51,7 @@ Required for operator and partner workflows:
 - `ADMIN_API_KEY` — operator event/channel/device provisioning key.
 - `PARTNER_KEY_PEPPER` — signs partner API key digests and pseudonymous partner account IDs.
 
-Razorpay and Resend credentials are not configured in this checkout. Until they are added to the Site secret store, customer sign-in and paid checkout return a clear unavailable state; no payment or ticket success is fabricated.
+Google, Razorpay, and Resend credentials are not configured in this checkout. Until they are added to the Site secret store, customer sign-in and paid checkout return a clear unavailable state; no payment or ticket success is fabricated. Customer access uses Google OAuth with state and PKCE, accepts only verified Google email addresses, links to an existing account by its normalized email key, and keeps the Google subject so a later email change does not split booking history. The legacy email-code endpoints are no longer exposed.
 
 Missing credentials never turn checkout into a fake success. `/api/health` reports configured capabilities without exposing values.
 
