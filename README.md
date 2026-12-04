@@ -31,6 +31,19 @@ node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1
 
 Apply the numbered production migrations in `drizzle/`, in order. For local UI review, apply `drizzle/fixtures/review_city_catalog.sql` to the local database after the schema migrations. A deployment may also load the fixture for a visibly labeled preview catalogue; the `preview_only` flag and server guard reject holds and ticket sales. Do not convert preview records into real listings; publish authorized inventory through `/api/admin/events` instead. Then start the app with `npm run dev`.
 
+## Run the tests from a fresh clone
+
+With Node.js `>=22.13.0` installed, the complete test setup is:
+
+```sh
+git clone https://github.com/teja840-sha/bookmyseat.git
+cd bookmyseat
+npm ci
+npm test
+```
+
+No Cloudflare account, `.dev.vars`, Razorpay credentials, or external service is needed. The tests apply the numbered schema migrations to a temporary in-memory SQLite database and generate their own event, seats, buyer sessions, and payment records. The payment test stubs the Razorpay order response and sends a locally signed dummy `payment.captured` webhook; it checks idempotent confirmation and a void test ticket without contacting Razorpay or charging anyone. All fixture data disappears when the test process exits. This verifies the application's payment handling, not Razorpay's live gateway integration.
+
 ## Runtime configuration
 
 Keep values in the hosting provider’s secret store. Do not commit `.dev.vars`, `.env`, API keys, or event buyer data.
@@ -70,7 +83,7 @@ The operator must control the listed inventory. `central` inventory means BookMy
 
 ## Quality commands
 
-- `npm test` — run the hold, expiry, duplicate-tab, same-seat contention, and 1,000-buyer/500-seat stress tests against the real API handler and migrated SQLite schema.
+- `npm test` — run hold, expiry, duplicate-tab, dummy-payment, same-seat contention, and 1,000-buyer/500-seat stress tests against the real API handler and migrated SQLite schema.
 - `npm run build` — deployable Worker and app build.
 - `npx tsc --noEmit` — TypeScript check.
 - `npm run db:generate` — regenerate schema migration from `db/schema.ts`; review generated SQL before applying it.

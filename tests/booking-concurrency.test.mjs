@@ -104,21 +104,36 @@ function seedEvent(seatCount, priceMinor = 0) {
   return { eventId, seatIds };
 }
 
-async function requestHold({ eventId, seatIds, customerId, key = `request-${crypto.randomUUID()}` }) {
-  const url = "https://bookmyseat.test/api/holds";
-  const request = new Request(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      "idempotency-key": key,
-      cookie: await cookieFor(customerId),
-      origin: "https://bookmyseat.test",
-    },
-    body: JSON.stringify({ event_id: eventId, seat_ids: seatIds, seat_map_version: 1 }),
+async function requestApi({ path, method = "POST", body, rawBody, customerId, headers = {}, env = {} }) {
+  const requestHeaders = new Headers(headers);
+  if (body !== undefined || rawBody !== undefined) requestHeaders.set("content-type", "application/json");
+  if (customerId) {
+    requestHeaders.set("cookie", await cookieFor(customerId));
+    requestHeaders.set("origin", "https://bookmyseat.test");
+  }
+  const request = new Request(`https://bookmyseat.test${path}`, {
+    method,
+    headers: requestHeaders,
+    ...(body !== undefined || rawBody !== undefined ? { body: rawBody ?? JSON.stringify(body) } : {}),
   });
-  const response = await handleApi(request, { DB: localD1, SESSION_SECRET: sessionSecret });
-  assert.ok(response, "the API handler should answer the holds route");
+  const response = await handleApi(request, { DB: localD1, SESSION_SECRET: sessionSecret, ...env });
+  assert.ok(response, "the API handler should answer the request route");
   return { status: response.status, body: await response.json() };
+}
+
+async function requestHold({ eventId, seatIds, customerId, key = `request-${crypto.randomUUID()}`, env }) {
+  return requestApi({
+    path: "/api/holds",
+    customerId,
+    body: { event_id: eventId, seat_ids: seatIds, seat_map_version: 1 },
+    headers: { "idempotency-key": key },
+    env,
+  });
+}
+
+async function hmacHex(secret, value) {
+  const key = await crypto.subtle.importKey("raw", Buffer.from(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return Buffer.from(await crypto.subtle.sign("HMAC", key, Buffer.from(value))).toString("hex");
 }
 
 test("one buyer holds a seat and an idempotent retry returns the same hold", async () => {
@@ -179,6 +194,71 @@ test("an expired hold releases its seat for the next buyer", async () => {
   assert.equal(db.prepare("SELECT status FROM holds WHERE id=?").get(first.body.hold.id).status, "expired");
   const claim = db.prepare("SELECT customer_id,status FROM seat_claims WHERE seat_id=?").get(seatId);
   assert.deepEqual({ customerId: claim.customer_id, status: claim.status }, { customerId: "next-buyer", status: "held" });
+});
+
+test("dummy Razorpay checkout confirms once and issues a void test ticket", async () => {
+  const { eventId, seatIds: [seatId] } = seedEvent(1, 1_000);
+  db.prepare("UPDATE events SET test_only=1 WHERE id=?").run(eventId);
+  const customerId = "dummy-payment-buyer";
+  const paymentEnv = {
+    RAZORPAY_KEY_ID: "rzp_test_local_dummy",
+    RAZORPAY_KEY_SECRET: "local-only-dummy-key-secret",
+    RAZORPAY_WEBHOOK_SECRET: "local-only-dummy-webhook-secret",
+    RESEND_API_KEY: "re_local_dummy",
+    RESEND_FROM: "test@example.invalid",
+  };
+  const hold = await requestHold({ eventId, seatIds: [seatId], customerId, env: paymentEnv });
+  assert.equal(hold.status, 201);
+
+  const originalFetch = globalThis.fetch;
+  let orderPayload;
+  globalThis.fetch = async (input, init = {}) => {
+    assert.match(typeof input === "string" ? input : input.url, /api\.razorpay\.com\/v1\/orders$/);
+    orderPayload = JSON.parse(init.body);
+    return Response.json({ id: "order_dummy_local_001", amount: orderPayload.amount, currency: orderPayload.currency, status: "created" });
+  };
+  let order;
+  try {
+    order = await requestApi({
+      path: "/api/payments/razorpay/order",
+      customerId,
+      body: { hold_id: hold.body.hold.id },
+      env: paymentEnv,
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(order.status, 200);
+  assert.equal(order.body.test_mode, true);
+  assert.equal(order.body.order_id, "order_dummy_local_001");
+  assert.equal(orderPayload.amount, 1_000);
+
+  const webhookBody = JSON.stringify({
+    event: "payment.captured",
+    payload: { payment: { entity: {
+      id: "pay_dummy_local_001",
+      order_id: order.body.order_id,
+      amount: order.body.amount,
+      currency: order.body.currency,
+      status: "captured",
+    } } },
+  });
+  const webhookHeaders = {
+    "x-razorpay-signature": await hmacHex(paymentEnv.RAZORPAY_WEBHOOK_SECRET, webhookBody),
+    "x-razorpay-event-id": "evt_dummy_local_001",
+  };
+  const captured = await requestApi({ path: "/api/webhooks/razorpay", rawBody: webhookBody, headers: webhookHeaders, env: paymentEnv });
+  assert.equal(captured.status, 200);
+  assert.equal(captured.body.received, true);
+
+  const duplicate = await requestApi({ path: "/api/webhooks/razorpay", rawBody: webhookBody, headers: webhookHeaders, env: paymentEnv });
+  assert.equal(duplicate.status, 200);
+  assert.equal(duplicate.body.duplicate, true);
+  assert.equal(db.prepare("SELECT status FROM payment_attempts WHERE hold_id=?").get(hold.body.hold.id).status, "captured");
+  assert.equal(db.prepare("SELECT status FROM holds WHERE id=?").get(hold.body.hold.id).status, "paid");
+  assert.equal(db.prepare("SELECT status FROM bookings WHERE hold_id=?").get(hold.body.hold.id).status, "test_confirmed");
+  assert.equal(db.prepare("SELECT status FROM tickets WHERE seat_id=?").get(seatId).status, "void");
+  assert.equal(db.prepare("SELECT count(*) AS count FROM bookings WHERE hold_id=?").get(hold.body.hold.id).count, 1);
 });
 
 test("launch stress: 1,000 buyers race evenly for 500 seats without duplicate sales", { timeout: 120_000 }, async (t) => {
