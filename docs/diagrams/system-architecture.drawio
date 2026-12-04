@@ -5,6 +5,15 @@
       <root>
         <mxCell id="0"/>
         <mxCell id="1" parent="0"/>
+        <mxCell id="architecture_label" value="SYSTEM ARCHITECTURE" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontColor=#7658B5;fontFamily=Arial;fontSize=11;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="18" width="500" height="22" as="geometry"/>
+        </mxCell>
+        <mxCell id="architecture_title" value="One inventory authority across authorized channels" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontColor=#233047;fontFamily=Arial;fontSize=27;fontStyle=1;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="42" width="1100" height="38" as="geometry"/>
+        </mxCell>
+        <mxCell id="architecture_subtitle" value="The Worker owns the API boundary; D1 owns seat claims; payment providers report capture." style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontColor=#5D6878;fontFamily=Arial;fontSize=14;spacing=0;" vertex="1" parent="1">
+          <mxGeometry x="40" y="82" width="1100" height="24" as="geometry"/>
+        </mxCell>
         <mxCell id="clients_lane" value="CLIENTS" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#D6D9DE;strokeWidth=1.2;fontColor=#5D6878;fontFamily=Arial;fontSize=12;fontStyle=1;align=left;verticalAlign=top;spacingTop=12;spacingLeft=16;" vertex="1" parent="1">
           <mxGeometry x="40" y="130" width="1100" height="130" as="geometry"/>
         </mxCell>
@@ -20,7 +29,7 @@
         <mxCell id="customer_app" value="&lt;b&gt;Customer app&lt;/b&gt;&lt;br&gt;browse · select · checkout" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#EAF1FB;strokeColor=#4D78B9;strokeWidth=1.5;fontColor=#233047;fontFamily=Arial;fontSize=13;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
           <mxGeometry x="70" y="180" width="280" height="55" as="geometry"/>
         </mxCell>
-        <mxCell id="partner_apps" value="&lt;b&gt;Authorized channel apps&lt;/b&gt;&lt;br&gt;same event + seat IDs" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#EAF1FB;strokeColor=#4D78B9;strokeWidth=1.5;fontColor=#233047;fontFamily=Arial;fontSize=13;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+        <mxCell id="partner_apps" value="&lt;b&gt;Authorized channel apps&lt;/b&gt;&lt;br&gt;approved IDs or allocation" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#EAF1FB;strokeColor=#4D78B9;strokeWidth=1.5;fontColor=#233047;fontFamily=Arial;fontSize=13;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
           <mxGeometry x="445" y="180" width="280" height="55" as="geometry"/>
         </mxCell>
         <mxCell id="organizer_console" value="&lt;b&gt;Organizer console&lt;/b&gt;&lt;br&gt;publish authorized inventory" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#EAF1FB;strokeColor=#4D78B9;strokeWidth=1.5;fontColor=#233047;fontFamily=Arial;fontSize=13;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
