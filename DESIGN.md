@@ -6,32 +6,74 @@
 
 [Open the editable draw.io system-architecture diagram](docs/diagrams/system-architecture.drawio).
 
-One Worker exposes customer, organizer, and partner APIs; D1 is the canonical inventory ledger. Authorized channels share event and seat IDs from a venue-approved feed or allocation. At 10:00, an optional waiting room paces arrivals; D1’s unique seat claim decides ownership. Customer Razorpay checkout requires signed, deduplicated capture. Partner confirmation requires an authorized channel and a captured reference matching the hold’s amount and currency.
+One Cloudflare Worker serves customer, organizer, and authorized partner APIs. D1 is the canonical event and seat ledger. Channels use venue-approved stable seat IDs. An optional waiting room meters 10:00 arrivals; an atomic D1 claim decides ownership. Razorpay capture evidence and partner confirmation settle bookings.
 
-## Data and invariants
+## Data and hold lifecycle
 
-- `events` stores sale time, inventory authority, seat-map version, buyer limit, queue setting, and checkout cap. `seats` stores stable IDs, section/row/number, price, and map coordinates.
-- `holds` stores buyer/channel, idempotency key and request digest, map version, frozen quote, status, and expiry. `seat_claims.seat_id` is the primary key; a partial unique index allows one active hold per buyer/event. Set the buyer limit to one for this sale.
-- Unique hold/seat keys protect `bookings`, `booking_seats`, and `tickets`. `payment_attempts`, `webhook_inbox`, and `outbox_events` support reconciliation, deduplication, and retryable notifications.
+Events store sale windows, inventory authority, map version, and buyer cap. Seats store stable IDs, section/row/number, price, and coordinates. Holds record buyer/channel, request digest, frozen quote, status, and expiry. Seat claims are unique; each buyer may have one active hold per event. Bookings reference payments, tickets, webhook inbox, and outbox.
 
-## Hold and confirmation
+1. Validate credentials, sale time, admission, cap, map version, price, and idempotency. The same key and payload return the hold; changed seats conflict.
+2. One D1 batch expires old claims and creates the hold, all seat claims, and an outbox event. Unique seat IDs and atomicity settle races; database time enables reclaim after delayed cleanup.
+3. Create payment from the frozen quote. Signed customer capture or authorized partner proof confirms only while claims remain valid. Commit booking, seats, tickets, and outbox together; late capture creates a refund obligation.
 
-1. A hold request carries event, seat IDs, map version, and idempotency key. The Worker checks buyer or channel credentials, sale window, queue admission, buyer limit, price, and request digest. An identical retry returns its hold; changed seats with the same key are rejected.
-2. One D1 batch expires stale claims, creates the hold, claims every selected seat, and writes an outbox event. Unique `seat_claims.seat_id` resolves races; the batch claims all seats or none. Database-time expiry allows reclaim after delayed cleanup. A partial unique index prevents one buyer from holding separate groups in two tabs.
-3. Checkout uses the stored quote; a browser redirect is not payment proof. Customer capture or authorized partner confirmation can book only while the hold and claims are valid. Booking, seats, tickets, and outbox rows commit together. A late capture cannot displace a new owner and creates a refund obligation.
+## Important technical decisions
 
-At ten times the crowd, tune waiting-room admissions to measured D1 throughput and hold latency, then replay the burst. A larger queue limit alone is not a capacity plan.
+### Decision 1: Share inventory across channels
 
-## Decision I was least sure about
+**Problem.** Channel copies can double-sell a seat.
 
-### Decision: Keep D1 as the first inventory ledger
+**Alternatives.** Separate allotments or shared inventory.
 
-**Problem.** D1 keeps the 500-seat event in one transactional authority. I was least sure about its write and latency envelope for one hot event at ten times the crowd.
+**Decision.** Use one venue-approved pool of stable seat IDs.
 
-**Alternatives.** Start with regional PostgreSQL; add Redis locks before D1; or pace arrivals while keeping conditional D1 claims.
+**Rationale.** Every channel competes for the same claim.
 
-**Decision.** Start with D1 as the sole ledger. Keep its unique seat claim as the correctness boundary and set admissions from measured capacity.
+**Trade-off accepted.** The venue must authorize and reconcile the inventory feed.
 
-**Rationale.** One durable store owns the hold and booking decision. A queue or cache cannot prove seat ownership. SQLite stress runs validate claim logic, not D1’s production write envelope.
+### Decision 2: Let the database arbitrate claims
 
-**Trade-off accepted.** Benchmark ten-times arrivals against p95 hold latency and database-error targets before a real sale. If D1 misses them, move the claim transaction to regional PostgreSQL without changing seat IDs, idempotency, or the queue API.
+**Problem.** Buyers, retries, and tabs can claim the same seat concurrently.
+
+**Alternatives.** Read-then-write checks or a separate lock service.
+
+**Decision.** Claim the selection in one batch; use unique `seat_id`, request-digest idempotency, and one active hold per buyer/event.
+
+**Rationale.** The database constraint is the final arbiter.
+
+**Trade-off accepted.** Losing requests refresh availability; a buyer keeps one active group per event.
+
+### Decision 3: Meter the 10:00 burst
+
+**Problem.** Unpaced arrivals can overload writes and reward rapid retries.
+
+**Alternatives.** Admit everyone or meter arrivals per event.
+
+**Decision.** Enable a waiting room when needed and cap concurrent checkout to measured capacity.
+
+**Rationale.** The queue improves fairness and paces writes; seat claims still provide correctness.
+
+**Trade-off accepted.** Queue state and expiring admissions add wait and recovery paths.
+
+### Decision 4: Confirm from captured-payment evidence
+
+**Problem.** Redirects can be forged, duplicated, or arrive after expiry.
+
+**Alternatives.** Trust the redirect or verify provider evidence server-side.
+
+**Decision.** Create Razorpay orders from the stored quote; verify and deduplicate captures. Partner proof must match reference, amount, and currency.
+
+**Rationale.** Booking follows payment evidence, not browser behavior.
+
+**Trade-off accepted.** A late capture creates a refund obligation, not a ticket.
+
+### Decision 5: Start with D1 and measure its hot-event limit (least sure)
+
+**Problem.** D1's 10× hot-event write envelope is unmeasured.
+
+**Alternatives.** Use PostgreSQL from day one or cap D1 traffic.
+
+**Decision.** Start with D1; benchmark a 10× burst before a real sale.
+
+**Rationale.** One transactional authority suits 500 seats; admission can pace writes.
+
+**Trade-off accepted.** If latency or errors miss targets, move claims to PostgreSQL without changing seat IDs or idempotency.
