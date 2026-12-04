@@ -7,7 +7,7 @@ info:
     operator publishing for BookMySeat inventory. All amounts are integer
     currency minor units. Partner keys are server-side secrets.
 servers:
-  - url: https://bookmyseat-tickets.glacialsundae16.chatgpt.site
+  - url: https://bookmyseat.sivateja.dev
     description: BookMySeat hosted Site
 tags:
   - name: Public catalog
@@ -35,7 +35,7 @@ paths:
           schema: { type: string }
       responses:
         '200':
-          description: Published shows; empty array means none are on sale
+          description: Published listings. Check preview_only before offering checkout.
           content:
             application/json:
               schema:
@@ -542,6 +542,7 @@ components:
         currency: { type: string }
         min_price_minor: { type: [integer, 'null'] }
         available_count: { type: integer }
+        preview_only: { type: integer, enum: [0, 1], description: "1 means browsing-only sample data; holds and sales are disabled." }
     Seat:
       type: object
       properties:

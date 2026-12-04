@@ -29,6 +29,13 @@
       "when": 1796331703178,
       "tag": "0003_tough_scrambler",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796389111553,
+      "tag": "0004_past_purple_man",
+      "breakpoints": true
     }
   ]
 }

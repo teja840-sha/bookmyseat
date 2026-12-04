@@ -16,6 +16,7 @@ type EventItem = {
   min_price_minor: number | null;
   currency: string;
   available_count: number;
+  preview_only: number;
 };
 
 const cities = ["All cities", "Bengaluru", "Chennai", "Delhi NCR", "Hyderabad", "Mumbai", "Pune"];
@@ -250,15 +251,17 @@ export default function HomeScreen() {
 
         {loading && <div className="event-grid" aria-label="Loading shows"><div className="event-skeleton" /><div className="event-skeleton" /></div>}
         {!loading && loadError && <div className="notice-card"><h3>Shows aren’t loading right now.</h3><p>Give it a moment and try again.</p><button className="text-button" onClick={() => setReload((value) => value + 1)}>Try again</button></div>}
+        {!loading && !loadError && events.some((event) => event.preview_only) && <div className="preview-notice" role="status"><strong>Sample listings</strong><span>Explore the shows and seat maps. These tickets aren’t for sale.</span></div>}
         {!loading && !loadError && visibleEvents.length > 0 && <div className="event-grid">
           {visibleEvents.map((event, index) => <a href={`/shows/${encodeURIComponent(event.slug)}`} className={`event-card${index === 0 ? " featured-event" : ""}`} key={event.id}>
             <div className="event-poster">
               <img className="event-poster-image" src={event.poster_url && !failedPosters[event.id] ? event.poster_url : eventArtwork(event.category)} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => { if (event.poster_url && !failedPosters[event.id]) setFailedPosters((current) => ({ ...current, [event.id]: true })); }} />
               <span className="poster-category">{event.category ?? "Live"}</span>
+              {event.preview_only ? <span className="preview-tag">Sample</span> : null}
             </div>
             <div className="event-card-copy">
-              <div className="event-card-info"><div><h3>{event.title}</h3><p className="event-date">{formatShowDate(event.starts_at)}</p><p>{event.venue_name}{city === "All cities" ? ` · ${event.city}` : ""}</p></div><div className="event-price"><span>{event.available_count > 0 ? "Tickets from" : "Availability"}</span><strong>{event.available_count > 0 && event.min_price_minor !== null ? formatPrice(event.min_price_minor, event.currency) : "Sold out"}</strong></div></div>
-              <span className="event-card-cta">{event.available_count > 0 ? "Choose seats" : "View show"}</span>
+              <div className="event-card-info"><div><h3>{event.title}</h3><p className="event-date">{formatShowDate(event.starts_at)}</p><p>{event.venue_name}{city === "All cities" ? ` · ${event.city}` : ""}</p></div><div className="event-price"><span>{event.preview_only ? "Sample price" : event.available_count > 0 ? "Tickets from" : "Availability"}</span><strong>{event.available_count > 0 && event.min_price_minor !== null ? formatPrice(event.min_price_minor, event.currency) : "Sold out"}</strong></div></div>
+              <span className="event-card-cta">{event.preview_only ? "Explore seats" : event.available_count > 0 ? "Choose seats" : "View show"}</span>
             </div>
           </a>)}
         </div>}

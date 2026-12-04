@@ -160,7 +160,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response | 
 
   if (path === "/api/events" && request.method === "GET") {
     const city = url.searchParams.get("city")?.trim();
-    const query = `SELECT e.id,e.slug,e.title,e.category,e.poster_url,e.venue_name,e.city,e.starts_at,e.currency,e.status,
+    const query = `SELECT e.id,e.slug,e.title,e.category,e.poster_url,e.venue_name,e.city,e.starts_at,e.currency,e.status,e.preview_only,
       (SELECT min(s.price_minor) FROM seats s LEFT JOIN seat_claims c ON c.seat_id=s.id AND (c.status='booked' OR (c.status='held' AND c.expires_at>unixepoch())) WHERE s.event_id=e.id AND c.seat_id IS NULL) AS min_price_minor,
       (SELECT count(*) FROM seats s LEFT JOIN seat_claims c ON c.seat_id=s.id AND (c.status='booked' OR (c.status='held' AND c.expires_at>unixepoch())) WHERE s.event_id=e.id AND c.seat_id IS NULL) AS available_count
       FROM events e WHERE e.status IN ('on_sale','sold_out') AND e.starts_at > unixepoch()
@@ -179,7 +179,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response | 
   const showMatch = path.match(/^\/api\/events\/([^/]+)$/);
   if (showMatch && request.method === "GET") {
     try {
-      const event = await db.prepare(`SELECT e.id,e.slug,e.title,e.description,e.category,e.poster_url,e.venue_name,e.venue_address,e.city,e.starts_at,e.ends_at,e.doors_at,e.cancellation_policy,e.currency,e.status,e.seat_map_version,e.max_seats_per_user,e.hold_seconds,e.queue_enabled,e.service_fee_bps,e.gst_bps,
+      const event = await db.prepare(`SELECT e.id,e.slug,e.title,e.description,e.category,e.poster_url,e.venue_name,e.venue_address,e.city,e.starts_at,e.ends_at,e.doors_at,e.cancellation_policy,e.currency,e.status,e.preview_only,e.seat_map_version,e.max_seats_per_user,e.hold_seconds,e.queue_enabled,e.service_fee_bps,e.gst_bps,
       (SELECT min(s.price_minor) FROM seats s LEFT JOIN seat_claims c ON c.seat_id=s.id AND (c.status='booked' OR (c.status='held' AND c.expires_at>unixepoch())) WHERE s.event_id=e.id AND c.seat_id IS NULL) AS min_price_minor,
       (SELECT count(*) FROM seats s LEFT JOIN seat_claims c ON c.seat_id=s.id AND (c.status='booked' OR (c.status='held' AND c.expires_at>unixepoch())) WHERE s.event_id=e.id AND c.seat_id IS NULL) AS available_count
         FROM events e WHERE e.slug=? AND e.status IN ('on_sale','sold_out') AND e.starts_at>unixepoch()`).bind(decodeURIComponent(showMatch[1])).first();
@@ -231,7 +231,8 @@ async function queueStatus(request: Request, env: Env, db: D1, slug: string, joi
   if (!customerId) return fail("Sign in to join the line.", 401, "authentication_required");
   if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32) return fail("Queue access is not configured yet.", 503, "queue_not_configured");
   try {
-    const event = await db.prepare("SELECT id,queue_enabled,concurrent_checkout_limit,hold_seconds,status FROM events WHERE slug=?").bind(slug).first<{ id: string; queue_enabled: number; concurrent_checkout_limit: number; hold_seconds: number; status: string }>();
+    const event = await db.prepare("SELECT id,preview_only,queue_enabled,concurrent_checkout_limit,hold_seconds,status FROM events WHERE slug=?").bind(slug).first<{ id: string; preview_only: number; queue_enabled: number; concurrent_checkout_limit: number; hold_seconds: number; status: string }>();
+    if (event?.preview_only) return fail("This sample show is for browsing only.", 409, "preview_only");
     if (!event || event.status !== "on_sale") return fail("Tickets aren't available for this show right now.", 409, "sales_closed");
     if (channelId !== "bookmyseat") {
       const listed = await db.prepare("SELECT 1 AS ok FROM channel_listings WHERE channel_id=? AND event_id=? AND status='active'").bind(channelId, event.id).first();
@@ -410,7 +411,7 @@ async function createChannelListing(request: Request, env: Env, db: D1, channelI
   try {
     const channel = await db.prepare("SELECT id FROM partner_channels WHERE id=? AND status='active'").bind(channelId).first();
     if (!channel) return fail("That channel was not found.", 404, "channel_not_found");
-    const pool = await db.prepare("SELECT p.id FROM inventory_pools p JOIN events e ON e.id=p.event_id WHERE e.id=? AND e.status='on_sale' AND e.inventory_mode IN ('central','allocated') AND p.status='active'").bind(data.event_id).first<{ id: string }>();
+    const pool = await db.prepare("SELECT p.id FROM inventory_pools p JOIN events e ON e.id=p.event_id WHERE e.id=? AND e.status='on_sale' AND e.preview_only=0 AND e.inventory_mode IN ('central','allocated') AND p.status='active'").bind(data.event_id).first<{ id: string }>();
     if (!pool) return fail("This event has no active, bookable inventory pool.", 409, "inventory_unavailable");
     await db.prepare("INSERT INTO channel_listings(channel_id,event_id,pool_id,external_listing_ref,status) VALUES(?,?,?,?,'active') ON CONFLICT(channel_id,event_id) DO UPDATE SET pool_id=excluded.pool_id,external_listing_ref=excluded.external_listing_ref,status='active'").bind(channelId, data.event_id, pool.id, data.external_listing_ref ?? null).run();
     return reply({ listed: true, channel_id: channelId, event_id: data.event_id, inventory_pool_id: pool.id });
@@ -736,7 +737,8 @@ async function createHold(request: Request, env: Env, db: D1, identity?: Booking
       }
       return fail("That seat selection has expired. Choose your seats again.", 410, "hold_expired");
     }
-    const event = await db.prepare("SELECT id,status,seat_map_version,max_seats_per_user,hold_seconds,currency,queue_enabled,concurrent_checkout_limit,service_fee_bps,gst_bps,sales_open_at,sales_close_at FROM events WHERE id=?").bind(eventId).first<{ id: string; status: string; seat_map_version: number; max_seats_per_user: number; hold_seconds: number; currency: string; queue_enabled: number; concurrent_checkout_limit: number; service_fee_bps: number; gst_bps: number; sales_open_at: number | null; sales_close_at: number | null }>();
+    const event = await db.prepare("SELECT id,status,preview_only,seat_map_version,max_seats_per_user,hold_seconds,currency,queue_enabled,concurrent_checkout_limit,service_fee_bps,gst_bps,sales_open_at,sales_close_at FROM events WHERE id=?").bind(eventId).first<{ id: string; status: string; preview_only: number; seat_map_version: number; max_seats_per_user: number; hold_seconds: number; currency: string; queue_enabled: number; concurrent_checkout_limit: number; service_fee_bps: number; gst_bps: number; sales_open_at: number | null; sales_close_at: number | null }>();
+    if (event?.preview_only) return fail("This sample show is for browsing only; reservations aren't open.", 409, "preview_only");
     if (!event || event.status !== "on_sale" || (event.sales_open_at && event.sales_open_at > now()) || (event.sales_close_at && event.sales_close_at <= now())) return fail("Tickets aren't available for this show right now.", 409, "sales_closed");
     if (channelId !== "bookmyseat") {
       const listed = await db.prepare("SELECT 1 AS ok FROM channel_listings WHERE channel_id=? AND event_id=? AND status='active'").bind(channelId, event.id).first();

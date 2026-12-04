@@ -37,6 +37,7 @@ export const events = sqliteTable("events", {
   category: text("category"), posterUrl: text("poster_url"), venueName: text("venue_name").notNull(), venueAddress: text("venue_address").notNull().default(""), city: text("city").notNull(),
   startsAt: integer("starts_at").notNull(), endsAt: integer("ends_at"), doorsAt: integer("doors_at"), salesOpenAt: integer("sales_open_at"), salesCloseAt: integer("sales_close_at"), cancellationPolicy: text("cancellation_policy").notNull().default(""),
   currency: text("currency").notNull().default("INR"), status: text("status", { enum: ["draft", "on_sale", "sold_out", "cancelled", "completed"] }).notNull().default("draft"),
+  previewOnly: integer("preview_only", { mode: "boolean" }).notNull().default(false),
   inventoryMode: text("inventory_mode", { enum: ["central", "allocated", "listing_only"] }).notNull().default("central"),
   seatMapVersion: integer("seat_map_version").notNull().default(1), maxSeatsPerUser: integer("max_seats_per_user").notNull().default(10), holdSeconds: integer("hold_seconds").notNull().default(300),
   serviceFeeBps: integer("service_fee_bps").notNull().default(0), gstBps: integer("gst_bps").notNull().default(0), queueEnabled: integer("queue_enabled", { mode: "boolean" }).notNull().default(false), concurrentCheckoutLimit: integer("concurrent_checkout_limit").notNull().default(500),

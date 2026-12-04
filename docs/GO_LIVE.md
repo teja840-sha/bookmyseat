@@ -1,6 +1,6 @@
 # Go live
 
-BookMySeat has a D1 inventory ledger, Google OAuth customer flow, Razorpay order and capture verification, signed tickets, venue scan API, partner API and operator publishing API. Production migrations create the schema only; production starts with an empty catalogue. An optional set of fictional review listings is kept in `drizzle/fixtures/review_city_catalog.sql` for local preview use and must never be applied to a remote database. This checkout does not contain live OAuth/payment credentials; paid checkout and sign-in fail closed until those credentials are configured.
+BookMySeat has a D1 inventory ledger, Google OAuth customer flow, Razorpay order and capture verification, signed tickets, venue scan API, partner API and operator publishing API. Production contains 30 visibly labeled fictional preview listings for browsing the catalogue and seat maps. They carry `preview_only=1`, and the API refuses all holds for them. They are not venue-authorized commercial inventory. This checkout does not contain live OAuth/payment credentials; paid checkout and sign-in fail closed until those credentials are configured.
 
 ## 1. Connect payment and email
 
@@ -42,9 +42,9 @@ This build supports the first two. It does not have a production connector to Bo
 
 ## 3. Apply and verify storage
 
-Apply the numbered production D1 migrations in order before publishing the Worker. Review every SQL file and Drizzle snapshot in `drizzle/`; the review fixture under `drizzle/fixtures/` is not a migration and must only be used with a local preview database. Local preview migrations use `.wrangler/state` and are separate from hosted D1.
+Apply the numbered production D1 migrations in order before publishing the Worker. Review every SQL file and Drizzle snapshot in `drizzle/`; the review fixture under `drizzle/fixtures/` is not a migration. It contains clearly labeled preview-only events; production APIs reject holds for those records. Local preview migrations use `.wrangler/state` and are separate from hosted D1.
 
-After deployment, call `GET /api/health`. It must report the database, Google sign-in, booking email and payment capabilities as configured before opening paid sales. Publish one organizer-approved event, inspect its public catalog and seat map, then create and release one hold using the production inventory. Do not use a sample show or copy live seats into a test event.
+After deployment, call `GET /api/health`. It must report the database, Google sign-in, booking email and payment capabilities as configured before opening paid sales. Publish one organizer-approved event, inspect its public catalog and seat map, then create and release one hold using that production inventory. Never convert preview records or copy live seats into a test event.
 
 ## 4. Confirm operations and customer policy
 

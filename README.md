@@ -2,7 +2,7 @@
 
 A ticketing product for real events: discover a show, choose seats from its published map, reserve the complete selection, pay through Razorpay, and receive one-use tickets. Organizers and authorized channel partners publish and read the same BookMySeat inventory pool through the API.
 
-Production starts with an empty catalogue. The optional 30-show review fixture lives at `drizzle/fixtures/review_city_catalog.sql`; it is only for a local preview database and must never be applied to production. Those fictional listings are not venue-authorized events or commercial inventory. Razorpay and customer sign-in remain fail-closed until production credentials are configured.
+Production contains no real inventory. A 30-show fictional review catalogue is available in `drizzle/fixtures/review_city_catalog.sql`; its events are marked preview-only, visibly labeled, and rejected by the hold API. These listings and seat maps are for browsing only, never venue-authorized tickets. Razorpay and customer sign-in remain fail-closed until production credentials are configured.
 
 ## Product surfaces
 
@@ -29,7 +29,7 @@ For local development, run `npm run build` once to create `dist/server/wrangler.
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_bitter_zzzax.sql
 ```
 
-Apply only the numbered production migrations in `drizzle/`, in order. To load fictional listings for local UI review only, apply `drizzle/fixtures/review_city_catalog.sql` to the local database after the schema migrations. Never run it against a remote database. Then start the app with `npm run dev`.
+Apply the numbered production migrations in `drizzle/`, in order. For local UI review, apply `drizzle/fixtures/review_city_catalog.sql` to the local database after the schema migrations. A deployment may also load the fixture for a visibly labeled preview catalogue; the `preview_only` flag and server guard reject holds and ticket sales. Do not convert preview records into real listings; publish authorized inventory through `/api/admin/events` instead. Then start the app with `npm run dev`.
 
 ## Runtime configuration
 

@@ -11,7 +11,7 @@ const SeatScene = lazy(() => import("./seat-scene"));
 type Show = {
   id: string; slug: string; title: string; description: string; cancellation_policy: string; category: string | null; poster_url: string | null;
   venue_name: string; venue_address: string; city: string; starts_at: number; ends_at: number | null; doors_at: number | null; currency: string;
-  status: string; seat_map_version: number; max_seats_per_user: number; hold_seconds: number; queue_enabled: number; min_price_minor: number | null; available_count: number; service_fee_bps: number; gst_bps: number;
+  status: string; preview_only: number; seat_map_version: number; max_seats_per_user: number; hold_seconds: number; queue_enabled: number; min_price_minor: number | null; available_count: number; service_fee_bps: number; gst_bps: number;
 };
 type QueueState = { state: "not_joined" | "waiting" | "admitted" | "checked_out"; admission_token?: string | null; admitted_until?: number; people_ahead?: number; poll_after_seconds?: number };
 type HoldState = { id: string; status: string; expires_at: number; subtotal_minor?: number; fee_minor?: number; tax_minor?: number; total_minor: number; currency: string };
@@ -223,6 +223,7 @@ export default function ShowBooking({ slug }: { slug: string }) {
   }
 
   async function continueToPayment() {
+    if (show?.preview_only) return;
     if (!show || selected.size === 0) return;
     if (!accountEmail) { setSigninOpen(true); return; }
     setBusy(true); setMessage("");
@@ -330,6 +331,7 @@ export default function ShowBooking({ slug }: { slug: string }) {
     </header>
 
     <a href="/" className="back-link"><ArrowLeft size={16} /> All shows</a>
+    {show.preview_only ? <div className="preview-notice show-preview-notice" role="status"><strong>Sample listing</strong><span>Explore the seating plan. No seats are reserved or sold.</span></div> : null}
     <section className="show-heading">
         <div className="show-heading-copy"><p className="eyebrow">{show.category ?? "Live event"} · {show.city}</p><h1>{show.title}</h1><p className="show-description">{show.description}</p><div className="show-meta"><span><CalendarDays size={17} />{dateTime(show.starts_at)}</span><span><MapPin size={17} />{show.venue_name}{show.venue_address ? ` · ${show.venue_address}` : ""}</span></div></div>
       <div className="show-poster"><img src={show.poster_url && !posterFailed ? show.poster_url : eventArtwork(show.category)} alt="" decoding="async" referrerPolicy="no-referrer" onError={() => { if (show.poster_url && !posterFailed) setPosterFailed(true); }} /></div>
@@ -355,14 +357,14 @@ export default function ShowBooking({ slug }: { slug: string }) {
           </div>
           {seats.length === 0 && <div className="empty-seat-map"><p>Seat details aren’t available yet.</p></div>}
         </div>}
-        <p className="map-help">{show.available_count === 0 ? "No seats are available at the moment. Check back later in case a hold expires." : view === "pov" ? "A seat-level view toward the stage. Drag to look around; scroll to adjust your view." : view === "3d" ? "Drag to rotate the auditorium; scroll to zoom. Your selection stays in sync with the seat map." : "Scroll across the bowl to see every section. Select up to 10 seats; they’re reserved when you continue."}</p>
+        <p className="map-help">{show.preview_only ? "Select seats to review the layout. Sample selections stay in this browser and never create holds." : show.available_count === 0 ? "No seats are available at the moment. Check back later in case a hold expires." : view === "pov" ? "A seat-level view toward the stage. Drag to look around; scroll to adjust your view." : view === "3d" ? "Drag to rotate the auditorium; scroll to zoom. Your selection stays in sync with the seat map." : "Scroll across the bowl to see every section. Select up to 10 seats; they’re reserved when you continue."}</p>
       </section>
       <details className="policy-panel"><summary>Cancellation and refund policy</summary><p>{show.cancellation_policy || "The organizer has not added a cancellation policy yet. Ticket sales are paused until they do."}</p></details>
 
       <aside className="checkout-bar">
         <div className="checkout-seats"><strong>{selected.size ? `${selected.size} ${selected.size === 1 ? "seat" : "seats"} selected` : "Choose your seats"}</strong><span>{selectedSeats.map((seat) => `${seat.row_label}${seat.seat_number}`).join(", ") || "Up to 10 per booking"}</span></div>
         <div className="checkout-price"><span>Total</span><strong>{price(total, show.currency)}</strong><details className="checkout-breakdown"><summary>Price details</summary><div><span>Tickets</span><span>{price(subtotalDisplay, show.currency)}</span></div><div><span>Service fee</span><span>{price(feeDisplay, show.currency)}</span></div>{taxDisplay > 0 && <div><span>Tax on fee</span><span>{price(taxDisplay, show.currency)}</span></div>}</details></div>
-        <button className="primary-button checkout-button" disabled={selected.size === 0 || busy || (Boolean(hold) && remaining <= 0) || (Boolean(show.queue_enabled) && queue?.state !== "admitted")} onClick={() => void continueToPayment()}>{busy ? "Please wait…" : hold ? remaining <= 0 ? "Hold expired" : "Continue to payment" : show.available_count === 0 ? "No seats available" : "Continue"}</button>
+        <button className="primary-button checkout-button" disabled={Boolean(show.preview_only) || selected.size === 0 || busy || (Boolean(hold) && remaining <= 0) || (Boolean(show.queue_enabled) && queue?.state !== "admitted")} onClick={() => void continueToPayment()}>{show.preview_only ? "Sample only" : busy ? "Please wait…" : hold ? remaining <= 0 ? "Hold expired" : "Continue to payment" : show.available_count === 0 ? "No seats available" : "Continue"}</button>
       </aside>
     </>}
 

@@ -65,6 +65,10 @@ h2{margin:0;font-size:32px;font-weight:610;letter-spacing:-.055em}
 .event-poster-image{width:100%;height:100%;position:absolute;inset:0;display:block;object-fit:cover;object-position:center;transition:transform .35s ease}
 .event-card:hover .event-poster-image{transform:scale(1.025)}
 .poster-category{position:absolute;left:18px;bottom:18px;padding:8px 12px;border:1px solid rgba(255,255,255,.38);border-radius:50px;background:rgba(13,31,27,.58);color:white;font-size:12px;font-weight:650;backdrop-filter:blur(10px)}
+.preview-tag{position:absolute;right:16px;top:16px;padding:7px 10px;border:1px solid rgba(255,255,255,.72);border-radius:999px;background:rgba(255,255,255,.94);color:#385346;font-size:12px;font-weight:700;letter-spacing:.02em}
+.preview-notice{display:flex;align-items:center;gap:10px;margin:18px 0;padding:13px 16px;border:1px solid #d9e6dc;border-radius:12px;background:#f4f8f4;color:#3d5948;font-size:14px;line-height:1.45}
+.preview-notice strong{flex:none;color:#254535}
+.show-preview-notice{margin:12px 0 18px}
 .event-card-copy{min-width:0;display:flex;flex-direction:column;justify-content:space-between;padding:20px}
 .featured-event .event-card-copy{padding:28px}
 .event-card-info{display:flex;flex:1;flex-direction:column;justify-content:space-between;gap:18px;padding:0}
