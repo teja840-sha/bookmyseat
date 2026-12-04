@@ -15,7 +15,7 @@
     {
       "binding": "DB",
       "database_name": "bookmyseat",
-      "database_id": "00000000-0000-4000-8000-000000000000",
+      "database_id": "1ca4672b-8372-4601-8ef7-12e32ebd51e1",
       "migrations_dir": "drizzle"
     }
   ],
