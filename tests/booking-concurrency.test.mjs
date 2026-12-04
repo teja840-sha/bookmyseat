@@ -80,11 +80,11 @@ async function cookieFor(customerId) {
 }
 
 let eventSequence = 0;
-function seedEvent(seatCount, priceMinor = 0) {
+function seedEvent(seatCount, priceMinor = 0, maxSeatsPerUser = 1) {
   eventSequence += 1;
   const eventId = `test-event-${eventSequence}`;
-  db.prepare(`INSERT INTO events(id,organizer_id,slug,title,venue_name,city,starts_at,status)
-    VALUES(?,?,?,?,?,?,?,'on_sale')`).run(
+  db.prepare(`INSERT INTO events(id,organizer_id,slug,title,venue_name,city,starts_at,status,max_seats_per_user)
+    VALUES(?,?,?,?,?,?,?,'on_sale',?)`).run(
     eventId,
     "test-organizer",
     eventId,
@@ -92,6 +92,7 @@ function seedEvent(seatCount, priceMinor = 0) {
     "Test venue",
     "Bengaluru",
     Math.floor(Date.now() / 1000) + 86_400,
+    maxSeatsPerUser,
   );
   const insertSeat = db.prepare(`INSERT INTO seats(id,event_id,section_name,row_label,seat_number,price_minor,currency,x,y)
     VALUES(?,?,'Floor','A',? ,?,'INR',?,0)`);
@@ -179,6 +180,19 @@ test("two tabs for one buyer cannot create two active holds", async () => {
   assert.equal(rejection.body.error.code, "active_hold_exists");
   assert.equal(db.prepare("SELECT count(*) AS count FROM holds WHERE event_id=? AND customer_id=? AND status='active'").get(eventId, "two-tabs-buyer").count, 1);
   assert.equal(db.prepare("SELECT count(*) AS count FROM seat_claims WHERE event_id=? AND customer_id=? AND status='held'").get(eventId, "two-tabs-buyer").count, 1);
+});
+
+test("a confirmed buyer cannot purchase a second seat on a one-seat event", async () => {
+  const { eventId, seatIds } = seedEvent(2, 0, 1);
+  const first = await requestHold({ eventId, seatIds: [seatIds[0]], customerId: "one-seat-per-person" });
+  assert.equal(first.status, 201);
+  assert.ok(first.body.booking, "the zero-price fixture should confirm the first seat");
+
+  const second = await requestHold({ eventId, seatIds: [seatIds[1]], customerId: "one-seat-per-person" });
+  assert.equal(second.status, 409);
+  assert.equal(second.body.error.code, "seat_limit_reached");
+  assert.equal(db.prepare("SELECT count(*) AS count FROM bookings WHERE event_id=? AND customer_id=?").get(eventId, "one-seat-per-person").count, 1);
+  assert.equal(db.prepare("SELECT count(*) AS count FROM seat_claims WHERE seat_id=?").get(seatIds[1]).count, 0);
 });
 
 test("an expired hold releases its seat for the next buyer", async () => {

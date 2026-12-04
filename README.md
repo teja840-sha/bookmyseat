@@ -42,7 +42,7 @@ npm ci
 npm test
 ```
 
-No Cloudflare account, `.dev.vars`, Razorpay credentials, or external service is needed. The tests apply the numbered schema migrations to a temporary in-memory SQLite database and generate their own event, seats, buyer sessions, and payment records. The payment test stubs the Razorpay order response and sends a locally signed dummy `payment.captured` webhook; it checks idempotent confirmation and a void test ticket without contacting Razorpay or charging anyone. All fixture data disappears when the test process exits. This verifies the application's payment handling, not Razorpay's live gateway integration.
+No Cloudflare account, `.dev.vars`, Razorpay credentials, or external service is needed. The tests apply the numbered schema migrations to a temporary in-memory SQLite database and generate their own event, seats, buyer sessions, and payment records. The take-home event fixture enforces one seat per buyer. The payment test stubs the Razorpay order response and sends a locally signed dummy `payment.captured` webhook; it checks idempotent confirmation and a void test ticket without contacting Razorpay or charging anyone. All fixture data disappears when the test process exits. This verifies the application's payment handling, not Razorpay's live gateway integration.
 
 ## Runtime configuration
 
@@ -83,7 +83,7 @@ The operator must control the listed inventory. `central` inventory means BookMy
 
 ## Quality commands
 
-- `npm test` — run hold, expiry, duplicate-tab, dummy-payment, same-seat contention, and 1,000-buyer/500-seat stress tests against the real API handler and migrated SQLite schema.
+- `npm test` — run hold, one-seat-per-buyer, expiry, duplicate-tab, dummy-payment, same-seat contention, and 1,000-buyer/500-seat stress tests against the real API handler and migrated SQLite schema.
 - `npm run build` — deployable Worker and app build.
 - `npx tsc --noEmit` — TypeScript check.
 - `npm run db:generate` — regenerate schema migration from `db/schema.ts`; review generated SQL before applying it.

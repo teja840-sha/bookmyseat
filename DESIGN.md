@@ -17,7 +17,7 @@ The Worker validates every write; the browser and queue never own inventory. D1 
 
 ## Data and invariants
 
-- `events` stores sale state, seat-map version, currency, hold duration (300 seconds), queue settings, and the account cap (10 seats).
+- `events` stores sale state, seat-map version, currency, hold duration (300 seconds), queue settings, and a configurable per-account cap. The take-home fixture sets it to one seat; the product supports a cap up to 10.
 - `seats` stores stable seat IDs, section/row/number, price, and map coordinates.
 - `holds` records buyer, channel, idempotency key, quoted totals, state, and expiry.
 - `seat_claims` is the live ownership ledger. `seat_id` is its primary key; a database trigger rejects a claim unless its event, active hold, queue admission, and account limit are valid.
@@ -25,7 +25,7 @@ The Worker validates every write; the browser and queue never own inventory. D1 
 
 ## Hold and confirmation
 
-1. A buyer submits the event ID, seat IDs, map version, and an idempotency key. The server checks the signed account session, sale window, queue admission (if enabled), current prices, and 1–10 seat request size. A retry with the same key and same request returns the existing hold; reusing that key for different seats is rejected.
+1. A buyer submits the event ID, seat IDs, map version, and an idempotency key. The server checks the signed account session, sale window, queue admission (if enabled), current prices, and request size. A retry with the same key and same request returns the existing hold; reusing that key for different seats is rejected. The take-home event's account cap is one, so confirmed buyers cannot purchase a second seat.
 2. One D1 batch expires overdue claims, inserts a five-minute hold, claims every seat, and writes an outbox event. The batch is all-or-nothing. The unique `seat_claims.seat_id` constraint is the final arbiter when two buyers race; one transaction wins and the other receives a conflict. A per-account/event unique active-hold index also prevents two tabs from holding separate groups. Expiry is checked against database time, so delayed cleanup cannot keep a seat unavailable.
 3. Checkout creates a Razorpay order for the stored quote. A browser success redirect is not proof of payment. A verified, deduplicated `payment.captured` webhook confirms only while the hold and all claims remain valid; one database transaction records the booking, seats, tickets, and outbox event. A late capture cannot take a seat from its new owner and instead creates an idempotent refund obligation. Payment and email retries cannot issue another ticket.
 
@@ -37,4 +37,4 @@ For a first 500-seat event, I chose D1 as the transactional ledger because it gi
 
 ## Evidence
 
-`npm test` exercises the production `handleApi` hold route against the numbered SQLite schema migrations: a single buyer's hold and retry, 64 buyers for one seat, two tabs for one account, expiry/reclaim, and 1,000 concurrent buyer requests for 500 seats. The stress test checks that it creates exactly 500 bookings, 500 distinct booked seats, and 500 tickets, with no duplicate sale. It prints local request throughput for comparison, but its in-memory SQLite adapter is not a Cloudflare production benchmark.
+`npm test` exercises the production `handleApi` booking routes against the numbered SQLite schema migrations: a single buyer's hold and retry, the one-seat-per-buyer cap, dummy payment confirmation and webhook replay, 64 buyers for one seat, two tabs for one account, expiry/reclaim, and 1,000 concurrent buyer requests for 500 seats. The stress test checks that it creates exactly 500 bookings, 500 distinct booked seats, and 500 tickets, with no duplicate sale. It prints local request throughput for comparison, but its in-memory SQLite adapter is not a Cloudflare production benchmark.
