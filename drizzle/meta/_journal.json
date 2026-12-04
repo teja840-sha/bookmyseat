@@ -36,6 +36,13 @@
       "when": 1796389111553,
       "tag": "0004_past_purple_man",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796399888241,
+      "tag": "0005_eminent_chamber",
+      "breakpoints": true
     }
   ]
 }

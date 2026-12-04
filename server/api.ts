@@ -160,7 +160,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response | 
 
   if (path === "/api/events" && request.method === "GET") {
     const city = url.searchParams.get("city")?.trim();
-    const query = `SELECT e.id,e.slug,e.title,e.category,e.poster_url,e.venue_name,e.city,e.starts_at,e.currency,e.status,e.preview_only,
+    const query = `SELECT e.id,e.slug,e.title,e.category,e.poster_url,e.venue_name,e.city,e.starts_at,e.currency,e.status,e.preview_only,e.test_only,
       (SELECT min(s.price_minor) FROM seats s LEFT JOIN seat_claims c ON c.seat_id=s.id AND (c.status='booked' OR (c.status='held' AND c.expires_at>unixepoch())) WHERE s.event_id=e.id AND c.seat_id IS NULL) AS min_price_minor,
       (SELECT count(*) FROM seats s LEFT JOIN seat_claims c ON c.seat_id=s.id AND (c.status='booked' OR (c.status='held' AND c.expires_at>unixepoch())) WHERE s.event_id=e.id AND c.seat_id IS NULL) AS available_count
       FROM events e WHERE e.status IN ('on_sale','sold_out') AND e.starts_at > unixepoch()
@@ -179,7 +179,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response | 
   const showMatch = path.match(/^\/api\/events\/([^/]+)$/);
   if (showMatch && request.method === "GET") {
     try {
-      const event = await db.prepare(`SELECT e.id,e.slug,e.title,e.description,e.category,e.poster_url,e.venue_name,e.venue_address,e.city,e.starts_at,e.ends_at,e.doors_at,e.cancellation_policy,e.currency,e.status,e.preview_only,e.seat_map_version,e.max_seats_per_user,e.hold_seconds,e.queue_enabled,e.service_fee_bps,e.gst_bps,
+      const event = await db.prepare(`SELECT e.id,e.slug,e.title,e.description,e.category,e.poster_url,e.venue_name,e.venue_address,e.city,e.starts_at,e.ends_at,e.doors_at,e.cancellation_policy,e.currency,e.status,e.preview_only,e.test_only,e.seat_map_version,e.max_seats_per_user,e.hold_seconds,e.queue_enabled,e.service_fee_bps,e.gst_bps,
       (SELECT min(s.price_minor) FROM seats s LEFT JOIN seat_claims c ON c.seat_id=s.id AND (c.status='booked' OR (c.status='held' AND c.expires_at>unixepoch())) WHERE s.event_id=e.id AND c.seat_id IS NULL) AS min_price_minor,
       (SELECT count(*) FROM seats s LEFT JOIN seat_claims c ON c.seat_id=s.id AND (c.status='booked' OR (c.status='held' AND c.expires_at>unixepoch())) WHERE s.event_id=e.id AND c.seat_id IS NULL) AS available_count
         FROM events e WHERE e.slug=? AND e.status IN ('on_sale','sold_out') AND e.starts_at>unixepoch()`).bind(decodeURIComponent(showMatch[1])).first();
@@ -231,8 +231,9 @@ async function queueStatus(request: Request, env: Env, db: D1, slug: string, joi
   if (!customerId) return fail("Sign in to join the line.", 401, "authentication_required");
   if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32) return fail("Queue access is not configured yet.", 503, "queue_not_configured");
   try {
-    const event = await db.prepare("SELECT id,preview_only,queue_enabled,concurrent_checkout_limit,hold_seconds,status FROM events WHERE slug=?").bind(slug).first<{ id: string; preview_only: number; queue_enabled: number; concurrent_checkout_limit: number; hold_seconds: number; status: string }>();
+    const event = await db.prepare("SELECT id,preview_only,test_only,queue_enabled,concurrent_checkout_limit,hold_seconds,status FROM events WHERE slug=?").bind(slug).first<{ id: string; preview_only: number; test_only: number; queue_enabled: number; concurrent_checkout_limit: number; hold_seconds: number; status: string }>();
     if (event?.preview_only) return fail("This sample show is for browsing only.", 409, "preview_only");
+    if (event?.test_only && (channelId !== "bookmyseat" || !env.RAZORPAY_KEY_ID?.startsWith("rzp_test_"))) return fail("This test show is only available through BookMySeat test checkout.", 409, "test_only");
     if (!event || event.status !== "on_sale") return fail("Tickets aren't available for this show right now.", 409, "sales_closed");
     if (channelId !== "bookmyseat") {
       const listed = await db.prepare("SELECT 1 AS ok FROM channel_listings WHERE channel_id=? AND event_id=? AND status='active'").bind(channelId, event.id).first();
@@ -411,7 +412,7 @@ async function createChannelListing(request: Request, env: Env, db: D1, channelI
   try {
     const channel = await db.prepare("SELECT id FROM partner_channels WHERE id=? AND status='active'").bind(channelId).first();
     if (!channel) return fail("That channel was not found.", 404, "channel_not_found");
-    const pool = await db.prepare("SELECT p.id FROM inventory_pools p JOIN events e ON e.id=p.event_id WHERE e.id=? AND e.status='on_sale' AND e.preview_only=0 AND e.inventory_mode IN ('central','allocated') AND p.status='active'").bind(data.event_id).first<{ id: string }>();
+    const pool = await db.prepare("SELECT p.id FROM inventory_pools p JOIN events e ON e.id=p.event_id WHERE e.id=? AND e.status='on_sale' AND e.preview_only=0 AND e.test_only=0 AND e.inventory_mode IN ('central','allocated') AND p.status='active'").bind(data.event_id).first<{ id: string }>();
     if (!pool) return fail("This event has no active, bookable inventory pool.", 409, "inventory_unavailable");
     await db.prepare("INSERT INTO channel_listings(channel_id,event_id,pool_id,external_listing_ref,status) VALUES(?,?,?,?,'active') ON CONFLICT(channel_id,event_id) DO UPDATE SET pool_id=excluded.pool_id,external_listing_ref=excluded.external_listing_ref,status='active'").bind(channelId, data.event_id, pool.id, data.external_listing_ref ?? null).run();
     return reply({ listed: true, channel_id: channelId, event_id: data.event_id, inventory_pool_id: pool.id });
@@ -444,7 +445,7 @@ async function partnerEvents(request: Request, env: Env, db: D1) {
     const events = await db.prepare(`SELECT e.id,e.slug,e.title,e.description,e.category,e.poster_url,e.venue_name,e.venue_address,e.city,e.starts_at,e.ends_at,e.doors_at,e.currency,e.seat_map_version,e.queue_enabled,
       (SELECT min(s.price_minor) FROM seats s LEFT JOIN seat_claims c ON c.seat_id=s.id AND (c.status='booked' OR (c.status='held' AND c.expires_at>unixepoch())) WHERE s.event_id=e.id AND c.seat_id IS NULL) AS min_price_minor,
       (SELECT count(*) FROM seats s LEFT JOIN seat_claims c ON c.seat_id=s.id AND (c.status='booked' OR (c.status='held' AND c.expires_at>unixepoch())) WHERE s.event_id=e.id AND c.seat_id IS NULL) AS available_count
-      FROM channel_listings l JOIN events e ON e.id=l.event_id WHERE l.channel_id=? AND l.status='active' AND e.status='on_sale'
+      FROM channel_listings l JOIN events e ON e.id=l.event_id WHERE l.channel_id=? AND l.status='active' AND e.status='on_sale' AND e.test_only=0
       AND (e.sales_open_at IS NULL OR e.sales_open_at<=unixepoch()) AND (e.sales_close_at IS NULL OR e.sales_close_at>unixepoch()) ORDER BY e.starts_at LIMIT 100`).bind(auth.credential.channel_id).all();
     return reply({ events: events.results });
   } catch { return unavailable(); }
@@ -454,7 +455,7 @@ async function partnerSeats(request: Request, env: Env, db: D1, eventId: string)
   const auth = await partnerCredential(request, env, db, "inventory:read");
   if (auth.error) return auth.error;
   try {
-    const event = await db.prepare("SELECT e.id,e.seat_map_version FROM channel_listings l JOIN events e ON e.id=l.event_id WHERE l.channel_id=? AND l.status='active' AND e.id=? AND e.status='on_sale'").bind(auth.credential.channel_id, eventId).first<{ id: string; seat_map_version: number }>();
+    const event = await db.prepare("SELECT e.id,e.seat_map_version FROM channel_listings l JOIN events e ON e.id=l.event_id WHERE l.channel_id=? AND l.status='active' AND e.id=? AND e.status='on_sale' AND e.test_only=0").bind(auth.credential.channel_id, eventId).first<{ id: string; seat_map_version: number }>();
     if (!event) return fail("That event isn't available to this channel.", 404, "event_not_found");
     const seats = await db.prepare(`SELECT s.id,s.section_name,s.row_label,s.seat_number,s.price_minor,s.currency,s.x,s.y,s.z,s.accessible,s.seat_type,
       CASE WHEN c.status='booked' THEN 'sold' WHEN c.status='held' AND c.expires_at>unixepoch() THEN 'held' ELSE 'available' END AS status
@@ -591,6 +592,7 @@ async function finishGoogleSignIn(request: Request, env: Env, db: D1) {
     return redirectWithCookies(target, clearCookie ? [clearCookie] : []);
   }
 
+  let stage = "token_exchange";
   try {
     const callback = new URL("/api/auth/google/callback", origin).toString();
     const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
@@ -605,17 +607,30 @@ async function finishGoogleSignIn(request: Request, env: Env, db: D1) {
         redirect_uri: callback,
       }),
     });
-    if (!tokenResponse.ok) throw new Error("Google token exchange failed");
+    if (!tokenResponse.ok) {
+      let errorCode = "unknown";
+      try {
+        const payload = await tokenResponse.json() as { error?: unknown };
+        if (typeof payload.error === "string") errorCode = payload.error;
+      } catch { /* Keep the diagnostic limited to status and provider error code. */ }
+      console.error("Google OAuth token exchange failed", { status: tokenResponse.status, errorCode });
+      throw new Error("Google token exchange failed");
+    }
     const token = await tokenResponse.json() as { access_token?: unknown; token_type?: unknown };
     if (typeof token.access_token !== "string" || token.token_type !== "Bearer") throw new Error("Google token response invalid");
+    stage = "profile";
     const profileResponse = await fetch("https://openidconnect.googleapis.com/v1/userinfo", {
       headers: { authorization: `Bearer ${token.access_token}` },
     });
-    if (!profileResponse.ok) throw new Error("Google profile request failed");
+    if (!profileResponse.ok) {
+      console.error("Google OAuth profile request failed", { status: profileResponse.status });
+      throw new Error("Google profile request failed");
+    }
     const profile = await profileResponse.json() as { sub?: unknown; email?: unknown; email_verified?: unknown };
     const email = typeof profile.email === "string" ? profile.email.trim().toLowerCase() : "";
     if (typeof profile.sub !== "string" || !profile.sub || profile.sub.length > 255 || profile.email_verified !== true || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Google profile is not verified");
 
+    stage = "customer_lookup";
     const emailKey = await digest(env.OTP_PEPPER, email);
     let customer = await db.prepare(`SELECT c.id,c.status,c.email_key FROM customer_identities ci
       JOIN customers c ON c.id=ci.customer_id WHERE ci.provider='google' AND ci.provider_subject=?`)
@@ -652,10 +667,12 @@ async function finishGoogleSignIn(request: Request, env: Env, db: D1) {
       const target = new URL(signInResultPath(returnTo, "account_unavailable", origin), origin).toString();
       return redirectWithCookies(target, [clearCookie]);
     }
+    stage = "session_creation";
     const session = await signSession(customer.id, env.SESSION_SECRET);
     const target = new URL(returnTo, origin).toString();
     return redirectWithCookies(target, [cookieHeader(session, secure), clearCookie]);
   } catch {
+    console.error("Google OAuth callback failed", { stage });
     const target = new URL(signInResultPath(returnTo, "google_failed", origin), origin).toString();
     return redirectWithCookies(target, clearCookie ? [clearCookie] : []);
   }
@@ -665,11 +682,11 @@ async function listTickets(request: Request, env: Env, db: D1) {
   const userId = await sessionUser(request, env.SESSION_SECRET);
   if (!userId) return fail("Sign in to see your tickets.", 401, "authentication_required");
   try {
-    const tickets = await db.prepare(`SELECT b.id AS booking_id,b.status AS booking_status,b.currency,b.total_minor,b.created_at,e.slug,e.title,e.venue_name,e.city,e.starts_at,e.ends_at,
+    const tickets = await db.prepare(`SELECT b.id AS booking_id,b.status AS booking_status,b.currency,b.total_minor,b.created_at,e.slug,e.title,e.venue_name,e.city,e.starts_at,e.ends_at,e.test_only,
       t.id AS ticket_id,t.status AS ticket_status,t.valid_until,s.section_name,s.row_label,s.seat_number
       FROM bookings b JOIN events e ON e.id=b.event_id JOIN tickets t ON t.booking_id=b.id JOIN seats s ON s.id=t.seat_id
       WHERE b.customer_id=? ORDER BY e.starts_at DESC,s.section_name,s.row_label,s.seat_number LIMIT 300`).bind(userId).all<Record<string, unknown> & { ticket_id: string; valid_until: number }>();
-    const items = await Promise.all(tickets.results.map(async (ticket) => ({ ...ticket, qr_token: env.TICKET_SIGNING_SECRET ? await createTicketToken(ticket.ticket_id, ticket.valid_until, env.TICKET_SIGNING_SECRET) : null })));
+    const items = await Promise.all(tickets.results.map(async (ticket) => ({ ...ticket, qr_token: !ticket.test_only && env.TICKET_SIGNING_SECRET ? await createTicketToken(ticket.ticket_id, ticket.valid_until, env.TICKET_SIGNING_SECRET) : null })));
     return reply({ tickets: items, entry_ready: Boolean(env.TICKET_SIGNING_SECRET) });
   } catch { return unavailable(); }
 }
@@ -737,8 +754,9 @@ async function createHold(request: Request, env: Env, db: D1, identity?: Booking
       }
       return fail("That seat selection has expired. Choose your seats again.", 410, "hold_expired");
     }
-    const event = await db.prepare("SELECT id,status,preview_only,seat_map_version,max_seats_per_user,hold_seconds,currency,queue_enabled,concurrent_checkout_limit,service_fee_bps,gst_bps,sales_open_at,sales_close_at FROM events WHERE id=?").bind(eventId).first<{ id: string; status: string; preview_only: number; seat_map_version: number; max_seats_per_user: number; hold_seconds: number; currency: string; queue_enabled: number; concurrent_checkout_limit: number; service_fee_bps: number; gst_bps: number; sales_open_at: number | null; sales_close_at: number | null }>();
+    const event = await db.prepare("SELECT id,status,preview_only,test_only,seat_map_version,max_seats_per_user,hold_seconds,currency,queue_enabled,concurrent_checkout_limit,service_fee_bps,gst_bps,sales_open_at,sales_close_at FROM events WHERE id=?").bind(eventId).first<{ id: string; status: string; preview_only: number; test_only: number; seat_map_version: number; max_seats_per_user: number; hold_seconds: number; currency: string; queue_enabled: number; concurrent_checkout_limit: number; service_fee_bps: number; gst_bps: number; sales_open_at: number | null; sales_close_at: number | null }>();
     if (event?.preview_only) return fail("This sample show is for browsing only; reservations aren't open.", 409, "preview_only");
+    if (event?.test_only && (channelId !== "bookmyseat" || !env.RAZORPAY_KEY_ID?.startsWith("rzp_test_"))) return fail("This test show is only available through BookMySeat test checkout.", 409, "test_only");
     if (!event || event.status !== "on_sale" || (event.sales_open_at && event.sales_open_at > now()) || (event.sales_close_at && event.sales_close_at <= now())) return fail("Tickets aren't available for this show right now.", 409, "sales_closed");
     if (channelId !== "bookmyseat") {
       const listed = await db.prepare("SELECT 1 AS ok FROM channel_listings WHERE channel_id=? AND event_id=? AND status='active'").bind(channelId, event.id).first();
@@ -806,8 +824,13 @@ async function createHold(request: Request, env: Env, db: D1, identity?: Booking
       if (retry.request_digest !== expected) return fail("This Idempotency-Key was already used for a different seat selection.", 409, "idempotency_conflict");
     }
     if (message.includes("seat_limit_reached")) return fail("You can book up to 10 seats for this show.", 409, "seat_limit_reached");
-    if (message.includes("seat_unavailable") || message.includes("UNIQUE constraint failed") || message.includes("invalid_or_expired_hold")) return fail("One or more seats were just taken. Refresh the map and choose again.", 409, "seats_unavailable");
     if (message.includes("one_active_hold_per_customer_event")) return fail("You already have seats held for this show in another tab. Finish or release that selection first.", 409, "active_hold_exists");
+    if (customerId && eventId) {
+      const activeHold = await db.prepare("SELECT 1 AS active FROM holds WHERE customer_id=? AND event_id=? AND status='active' AND expires_at>unixepoch() LIMIT 1")
+        .bind(customerId, eventId).first<{ active: number }>().catch(() => null);
+      if (activeHold) return fail("You already have seats held for this show in another tab. Finish or release that selection first.", 409, "active_hold_exists");
+    }
+    if (message.includes("seat_unavailable") || message.includes("UNIQUE constraint failed") || message.includes("invalid_or_expired_hold")) return fail("One or more seats were just taken. Refresh the map and choose again.", 409, "seats_unavailable");
     return unavailable();
   }
 }
@@ -878,8 +901,9 @@ async function createRazorpayOrder(request: Request, env: Env, db: D1) {
   const data = await bodyJson<{ hold_id?: string }>(request);
   if (!data?.hold_id) return fail("Your seat selection is missing.");
   try {
-    const hold = await db.prepare("SELECT id,event_id,status,expires_at,currency,total_minor FROM holds WHERE id=? AND customer_id=? AND channel_id='bookmyseat'").bind(data.hold_id, customerId).first<{ id: string; event_id: string; status: string; expires_at: number; currency: string; total_minor: number }>();
+    const hold = await db.prepare("SELECT h.id,h.event_id,h.status,h.expires_at,h.currency,h.total_minor,e.test_only FROM holds h JOIN events e ON e.id=h.event_id WHERE h.id=? AND h.customer_id=? AND h.channel_id='bookmyseat'").bind(data.hold_id, customerId).first<{ id: string; event_id: string; status: string; expires_at: number; currency: string; total_minor: number; test_only: number }>();
     if (!hold || hold.status !== "active" || hold.expires_at <= now()) return fail("Your seats are no longer held. Choose them again.", 410, "hold_expired");
+    if (hold.test_only && !env.RAZORPAY_KEY_ID.startsWith("rzp_test_")) return fail("This test show requires Razorpay test mode.", 503, "test_gateway_required");
     let attempt = await db.prepare("SELECT id,gateway_order_id,status,receipt,amount_minor,currency FROM payment_attempts WHERE hold_id=?").bind(hold.id).first<{ id: string; gateway_order_id: string | null; status: string; receipt: string; amount_minor: number; currency: string }>();
     let ownsCreation = false;
     if (!attempt) {
@@ -893,7 +917,7 @@ async function createRazorpayOrder(request: Request, env: Env, db: D1) {
       }
       if (!attempt) attempt = { id: attemptId, gateway_order_id: null, status: "creating", receipt, amount_minor: hold.total_minor, currency: hold.currency };
     }
-    if (attempt.gateway_order_id) return reply({ key_id: env.RAZORPAY_KEY_ID, order_id: attempt.gateway_order_id, amount: attempt.amount_minor, currency: attempt.currency, hold_expires_at: hold.expires_at });
+    if (attempt.gateway_order_id) return reply({ key_id: env.RAZORPAY_KEY_ID, order_id: attempt.gateway_order_id, amount: attempt.amount_minor, currency: attempt.currency, hold_expires_at: hold.expires_at, test_mode: env.RAZORPAY_KEY_ID.startsWith("rzp_test_") });
     if (attempt.status !== "creating" || !ownsCreation) return fail("Payment setup is being checked. Your seats remain held while we verify it.", 409, "payment_setup_pending");
     const authorization = `Basic ${btoa(`${env.RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`)}`;
     let response: Response;
@@ -909,7 +933,7 @@ async function createRazorpayOrder(request: Request, env: Env, db: D1) {
       return fail("Payment setup is still being verified. Your seats are held; contact support if this message remains.", 502, "payment_order_unknown");
     }
     await db.prepare("UPDATE payment_attempts SET gateway_order_id=?,status='created',updated_at=unixepoch() WHERE id=? AND status='creating'").bind(result.id, attempt.id).run();
-    return reply({ key_id: env.RAZORPAY_KEY_ID, order_id: result.id, amount: result.amount, currency: result.currency, hold_expires_at: hold.expires_at });
+    return reply({ key_id: env.RAZORPAY_KEY_ID, order_id: result.id, amount: result.amount, currency: result.currency, hold_expires_at: hold.expires_at, test_mode: env.RAZORPAY_KEY_ID.startsWith("rzp_test_") });
   } catch { return unavailable(); }
 }
 
@@ -920,9 +944,10 @@ async function verifyRazorpayPayment(request: Request, env: Env, db: D1) {
   const data = await bodyJson<{ hold_id?: string; razorpay_order_id?: string; razorpay_payment_id?: string; razorpay_signature?: string }>(request);
   if (!data?.hold_id || !data.razorpay_order_id || !data.razorpay_payment_id || !data.razorpay_signature) return fail("Payment verification details are incomplete.");
   try {
-    const attempt = await db.prepare(`SELECT p.id,p.hold_id,p.gateway_order_id,p.amount_minor,p.currency,p.status,h.customer_id,h.status AS hold_status,h.expires_at
-      FROM payment_attempts p JOIN holds h ON h.id=p.hold_id WHERE p.hold_id=?`).bind(data.hold_id).first<{ id: string; hold_id: string; gateway_order_id: string | null; amount_minor: number; currency: string; status: string; customer_id: string; hold_status: string; expires_at: number }>();
+    const attempt = await db.prepare(`SELECT p.id,p.hold_id,p.gateway_order_id,p.amount_minor,p.currency,p.status,h.customer_id,h.status AS hold_status,h.expires_at,e.test_only
+      FROM payment_attempts p JOIN holds h ON h.id=p.hold_id JOIN events e ON e.id=h.event_id WHERE p.hold_id=?`).bind(data.hold_id).first<{ id: string; hold_id: string; gateway_order_id: string | null; amount_minor: number; currency: string; status: string; customer_id: string; hold_status: string; expires_at: number; test_only: number }>();
     if (!attempt || attempt.customer_id !== customerId || attempt.gateway_order_id !== data.razorpay_order_id) return fail("We couldn't match that payment to your booking.", 400, "payment_order_mismatch");
+    if (attempt.test_only && !env.RAZORPAY_KEY_ID.startsWith("rzp_test_")) return fail("This test show requires Razorpay test mode.", 503, "test_gateway_required");
     const expected = await hmac(env.RAZORPAY_KEY_SECRET, `${attempt.gateway_order_id}|${data.razorpay_payment_id}`);
     let supplied: Uint8Array;
     try { supplied = Uint8Array.from(data.razorpay_signature.match(/.{1,2}/g)?.map((part) => parseInt(part, 16)) ?? []); } catch { supplied = new Uint8Array(); }
@@ -1066,14 +1091,14 @@ async function finalizeCapturedPayment(db: D1, payment: { orderId: string; payme
   await db.batch([
     db.prepare("UPDATE payment_attempts SET gateway_payment_id=?,status='captured',updated_at=unixepoch() WHERE id=? AND amount_minor=? AND currency=? AND status IN ('created','authorized','unknown','captured')").bind(payment.paymentId, attempt.id, payment.amount, payment.currency),
     db.prepare(`INSERT OR IGNORE INTO bookings(id,hold_id,event_id,customer_id,channel_id,status,currency,subtotal_minor,fee_minor,tax_minor,total_minor)
-      SELECT ?,h.id,h.event_id,h.customer_id,h.channel_id,'confirmed',h.currency,h.subtotal_minor,h.fee_minor,h.tax_minor,h.total_minor
-      FROM holds h WHERE h.id=? AND h.status='active' AND h.expires_at>unixepoch()
+      SELECT ?,h.id,h.event_id,h.customer_id,h.channel_id,CASE WHEN e.test_only=1 THEN 'test_confirmed' ELSE 'confirmed' END,h.currency,h.subtotal_minor,h.fee_minor,h.tax_minor,h.total_minor
+      FROM holds h JOIN events e ON e.id=h.event_id WHERE h.id=? AND h.status='active' AND h.expires_at>unixepoch()
       AND EXISTS(SELECT 1 FROM payment_attempts p WHERE p.id=? AND p.status='captured')`).bind(bookingId, attempt.hold_id, attempt.id),
     db.prepare(`INSERT OR IGNORE INTO booking_seats(seat_id,booking_id,unit_price_minor)
       SELECT c.seat_id,b.id,s.price_minor FROM bookings b JOIN seat_claims c ON c.hold_id=b.hold_id JOIN seats s ON s.id=c.seat_id
       WHERE b.hold_id=? AND c.status='held' AND c.expires_at>unixepoch()`).bind(attempt.hold_id),
-    db.prepare(`INSERT OR IGNORE INTO tickets(id,booking_id,seat_id,valid_until)
-      SELECT 'tkt_'||lower(hex(randomblob(16))),b.id,bs.seat_id,coalesce(e.ends_at,e.starts_at)+43200
+    db.prepare(`INSERT OR IGNORE INTO tickets(id,booking_id,seat_id,status,valid_until)
+      SELECT 'tkt_'||lower(hex(randomblob(16))),b.id,bs.seat_id,CASE WHEN e.test_only=1 THEN 'void' ELSE 'valid' END,coalesce(e.ends_at,e.starts_at)+43200
       FROM bookings b JOIN booking_seats bs ON bs.booking_id=b.id JOIN events e ON e.id=b.event_id
       WHERE b.hold_id=?`).bind(attempt.hold_id),
     db.prepare("UPDATE seat_claims SET status=CASE WHEN EXISTS(SELECT 1 FROM bookings WHERE hold_id=seat_claims.hold_id) THEN 'booked' ELSE 'expired' END,expires_at=NULL,updated_at=unixepoch() WHERE hold_id=? AND status='held'").bind(attempt.hold_id),
@@ -1084,7 +1109,8 @@ async function finalizeCapturedPayment(db: D1, payment: { orderId: string; payme
     db.prepare(`INSERT OR IGNORE INTO outbox_events(event_id,aggregate_type,aggregate_id,event_type,payload)
       SELECT event_id,CASE WHEN EXISTS(SELECT 1 FROM bookings WHERE hold_id=holds.id) THEN 'booking' ELSE 'payment' END,
       coalesce((SELECT id FROM bookings WHERE hold_id=holds.id),holds.id),
-      CASE WHEN EXISTS(SELECT 1 FROM bookings WHERE hold_id=holds.id) THEN 'booking.confirmed' ELSE 'payment.refund_required' END,
+      CASE WHEN EXISTS(SELECT 1 FROM bookings b JOIN events e ON e.id=b.event_id WHERE b.hold_id=holds.id AND e.test_only=1) THEN 'booking.test_confirmed'
+        WHEN EXISTS(SELECT 1 FROM bookings WHERE hold_id=holds.id) THEN 'booking.confirmed' ELSE 'payment.refund_required' END,
       json_object('hold_id',holds.id,'gateway_payment_id',?,'channel_id',holds.channel_id)
       FROM holds WHERE holds.id=?`).bind(payment.paymentId, attempt.hold_id),
   ]);
@@ -1114,11 +1140,12 @@ async function checkIn(request: Request, env: Env, db: D1) {
     const validUntil = Number(expiryText);
     if (!ticketId || !Number.isInteger(validUntil) || validUntil <= now() || !equal(signature, await hmac(env.TICKET_SIGNING_SECRET, decoded))) return fail("This ticket has expired or isn't valid.", 400, "ticket_invalid_or_expired");
     const redeemed = await db.prepare(`UPDATE tickets SET status='redeemed',redeemed_at=unixepoch() WHERE id=? AND status='valid' AND valid_until>unixepoch()
-      AND EXISTS(SELECT 1 FROM bookings b JOIN events e ON e.id=b.event_id WHERE b.id=tickets.booking_id AND e.organizer_id=? AND (? IS NULL OR e.id=?))
+      AND EXISTS(SELECT 1 FROM bookings b JOIN events e ON e.id=b.event_id WHERE b.id=tickets.booking_id AND e.organizer_id=? AND e.test_only=0 AND (? IS NULL OR e.id=?))
       RETURNING id`).bind(ticketId, device.organizer_id, device.event_id, device.event_id).first();
     if (!redeemed) {
-      const ticket = await db.prepare("SELECT t.status,t.valid_until,e.organizer_id,e.id AS event_id FROM tickets t JOIN bookings b ON b.id=t.booking_id JOIN events e ON e.id=b.event_id WHERE t.id=?").bind(ticketId).first<{ status: string; valid_until: number; organizer_id: string; event_id: string }>();
+      const ticket = await db.prepare("SELECT t.status,t.valid_until,e.organizer_id,e.id AS event_id,e.test_only FROM tickets t JOIN bookings b ON b.id=t.booking_id JOIN events e ON e.id=b.event_id WHERE t.id=?").bind(ticketId).first<{ status: string; valid_until: number; organizer_id: string; event_id: string; test_only: number }>();
       if (!ticket || ticket.organizer_id !== device.organizer_id || (device.event_id && ticket.event_id !== device.event_id)) return fail("This ticket isn't for an event this device can scan.", 404, "ticket_not_found");
+      if (ticket.test_only) return fail("Test-only tickets can't be scanned for entry.", 409, "test_only_ticket");
       if (ticket.status === "redeemed") return fail("This ticket has already been scanned.", 409, "ticket_already_used");
       return fail("This ticket has expired or is no longer valid.", 410, "ticket_expired");
     }

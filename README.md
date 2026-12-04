@@ -70,6 +70,7 @@ The operator must control the listed inventory. `central` inventory means BookMy
 
 ## Quality commands
 
+- `npm test` — run the hold, expiry, duplicate-tab, same-seat contention, and 1,000-buyer/500-seat stress tests against the real API handler and migrated SQLite schema.
 - `npm run build` — deployable Worker and app build.
 - `npx tsc --noEmit` — TypeScript check.
 - `npm run db:generate` — regenerate schema migration from `db/schema.ts`; review generated SQL before applying it.
