@@ -139,10 +139,12 @@ async function hmacHex(secret, value) {
 
 test("one buyer holds a seat and an idempotent retry returns the same hold", async () => {
   const { eventId, seatIds: [seatId] } = seedEvent(1, 1_000);
+  const requestedAt = Math.floor(Date.now() / 1000);
   const first = await requestHold({ eventId, seatIds: [seatId], customerId: "single-buyer", key: "single-seat-key-0001" });
   assert.equal(first.status, 201);
   assert.equal(first.body.hold.status, "active");
-  assert.ok(first.body.hold.expires_at > Math.floor(Date.now() / 1000) + 290);
+  assert.ok(first.body.hold.expires_at >= requestedAt + 300);
+  assert.ok(first.body.hold.expires_at <= requestedAt + 301);
 
   const retry = await requestHold({ eventId, seatIds: [seatId], customerId: "single-buyer", key: "single-seat-key-0001" });
   assert.equal(retry.status, 200);
@@ -193,6 +195,18 @@ test("a confirmed buyer cannot purchase a second seat on a one-seat event", asyn
   assert.equal(second.body.error.code, "seat_limit_reached");
   assert.equal(db.prepare("SELECT count(*) AS count FROM bookings WHERE event_id=? AND customer_id=?").get(eventId, "one-seat-per-person").count, 1);
   assert.equal(db.prepare("SELECT count(*) AS count FROM seat_claims WHERE seat_id=?").get(seatIds[1]).count, 0);
+});
+
+test("a scheduled event rejects holds before its sales opening", async () => {
+  const { eventId, seatIds: [seatId] } = seedEvent(1, 1_000);
+  db.prepare("UPDATE events SET sales_open_at=unixepoch()+60 WHERE id=?").run(eventId);
+  const early = await requestHold({ eventId, seatIds: [seatId], customerId: "early-buyer", key: "before-sale-key-0001" });
+  assert.equal(early.status, 409);
+  assert.equal(early.body.error.code, "sales_closed");
+
+  db.prepare("UPDATE events SET sales_open_at=unixepoch()-1 WHERE id=?").run(eventId);
+  const open = await requestHold({ eventId, seatIds: [seatId], customerId: "early-buyer", key: "after-sale-key-0001" });
+  assert.equal(open.status, 201);
 });
 
 test("an expired hold releases its seat for the next buyer", async () => {
