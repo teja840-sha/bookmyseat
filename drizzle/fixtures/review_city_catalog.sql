@@ -65,7 +65,13 @@ SELECT slug||'-r'||printf('%02d',row_no)||'-s'||printf('%02d',seat_no),event_id,
   char(64+row_no),seat_no,
   CASE WHEN row_no<=5 THEN 150000 WHEN row_no<=15 THEN 100000 ELSE 65000 END,
   'INR',(seat_no-11.5+CASE WHEN seat_no>5 THEN 1 ELSE 0 END+CASE WHEN seat_no>15 THEN 1 ELSE 0 END)*(1+row_no*0.008),
-  row_no*1.05+abs(seat_no-10.5)*abs(seat_no-10.5)*0.025,row_no*0.14,
+  row_no*1.05+abs(seat_no-10.5)*abs(seat_no-10.5)*0.006,row_no*0.14,
   CASE WHEN seat_no=1 AND row_no IN (20,22) THEN 1 ELSE 0 END,
   CASE WHEN seat_no=1 AND row_no IN (20,22) THEN 'wheelchair' ELSE 'standard' END
 FROM layout;
+
+UPDATE seats
+SET x=(seat_number-11.5+CASE WHEN seat_number>5 THEN 1 ELSE 0 END+CASE WHEN seat_number>15 THEN 1 ELSE 0 END)*(1+(unicode(row_label)-64)*0.008),
+    y=(unicode(row_label)-64)*1.05+abs(seat_number-10.5)*abs(seat_number-10.5)*0.006,
+    z=(unicode(row_label)-64)*0.14
+WHERE event_id IN (SELECT id FROM events WHERE organizer_id='bookmyseat-originals');
