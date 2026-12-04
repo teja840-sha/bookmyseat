@@ -1,0 +1,151 @@
+<?xml version="1.0" ?>
+<mxfile host="app.diagrams.net" modified="2026-12-05T00:00:00.000Z" agent="Codex" version="24.7.5" type="device">
+  <diagram id="system-architecture" name="System architecture">
+    <mxGraphModel dx="1480" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1480" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="clients_lane" value="CLIENTS" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#D6D9DE;strokeWidth=1.4;fontColor=#5D6878;fontSize=14;fontStyle=1;verticalAlign=top;align=left;spacingTop=13;spacingLeft=16;" vertex="1" parent="1">
+          <mxGeometry x="40" y="130" width="1400" height="125" as="geometry"/>
+        </mxCell>
+        <mxCell id="worker_lane" value="BOOKMYSEAT WORKER" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F4F1FB;strokeColor=#D6D9DE;strokeWidth=1.4;fontColor=#5D6878;fontSize=14;fontStyle=1;verticalAlign=top;align=left;spacingTop=13;spacingLeft=16;" vertex="1" parent="1">
+          <mxGeometry x="40" y="285" width="1400" height="290" as="geometry"/>
+        </mxCell>
+        <mxCell id="ledger_lane" value="AUTHORITATIVE INVENTORY + BOOKING STATE" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F9F5E8;strokeColor=#D6D9DE;strokeWidth=1.4;fontColor=#5D6878;fontSize=14;fontStyle=1;verticalAlign=top;align=left;spacingTop=13;spacingLeft=16;" vertex="1" parent="1">
+          <mxGeometry x="40" y="625" width="930" height="225" as="geometry"/>
+        </mxCell>
+        <mxCell id="providers_lane" value="PAYMENT + DELIVERY PROVIDERS" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F3F7FA;strokeColor=#D6D9DE;strokeWidth=1.4;fontColor=#5D6878;fontSize=14;fontStyle=1;verticalAlign=top;align=left;spacingTop=13;spacingLeft=16;" vertex="1" parent="1">
+          <mxGeometry x="1000" y="625" width="440" height="225" as="geometry"/>
+        </mxCell>
+        <mxCell id="customer_app" value="&lt;b&gt;Customer app&lt;/b&gt;&lt;br&gt;browse · select · checkout" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#EAF1FB;strokeColor=#4D78B9;strokeWidth=1.7;fontColor=#233047;fontSize=13;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="80" y="175" width="290" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="partner_apps" value="&lt;b&gt;Authorized channel apps&lt;/b&gt;&lt;br&gt;same event and seat IDs" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#EAF1FB;strokeColor=#4D78B9;strokeWidth=1.7;fontColor=#233047;fontSize=13;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="595" y="175" width="290" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="organizer_console" value="&lt;b&gt;Organizer console&lt;/b&gt;&lt;br&gt;authorized event publishing" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#EAF1FB;strokeColor=#4D78B9;strokeWidth=1.7;fontColor=#233047;fontSize=13;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1110" y="175" width="290" height="60" as="geometry"/>
+        </mxCell>
+        <mxCell id="customer_api" value="&lt;b&gt;Catalog + sale gate&lt;/b&gt;&lt;br&gt;scheduled 10:00 opening&lt;br&gt;live seat availability" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#4D78B9;strokeWidth=1.7;fontColor=#233047;fontSize=13;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="70" y="350" width="265" height="105" as="geometry"/>
+        </mxCell>
+        <mxCell id="queue_api" value="&lt;b&gt;Waiting room&lt;/b&gt;&lt;br&gt;optional per event&lt;br&gt;paces on-sale arrivals" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#F0ECFA;strokeColor=#7658B5;strokeWidth=1.7;fontColor=#233047;fontSize=13;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="365" y="350" width="205" height="105" as="geometry"/>
+        </mxCell>
+        <mxCell id="hold_api" value="&lt;b&gt;Hold API&lt;/b&gt;&lt;br&gt;idempotent · all-or-nothing&lt;br&gt;5-minute seat claims" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#FBF2DF;strokeColor=#B27A24;strokeWidth=1.7;fontColor=#233047;fontSize=13;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="600" y="350" width="255" height="105" as="geometry"/>
+        </mxCell>
+        <mxCell id="partner_admin_api" value="&lt;b&gt;Partner + admin API&lt;/b&gt;&lt;br&gt;shared inventory&lt;br&gt;authorized inventory + confirmation" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#4D78B9;strokeWidth=1.7;fontColor=#233047;fontSize=13;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="885" y="350" width="245" height="105" as="geometry"/>
+        </mxCell>
+        <mxCell id="payment_api" value="&lt;b&gt;Orders + confirmation webhook&lt;/b&gt;&lt;br&gt;Razorpay order creation&lt;br&gt;verify signature · dedupe capture" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#E8F4F0;strokeColor=#2A7569;strokeWidth=1.7;fontColor=#233047;fontSize=13;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1155" y="350" width="250" height="105" as="geometry"/>
+        </mxCell>
+        <mxCell id="d1_ledger" value="&lt;b&gt;Cloudflare D1 · one canonical ledger&lt;/b&gt;&lt;br&gt;Events, venues, seat maps and seats&lt;br&gt;Queue admissions and idempotency keys&lt;br&gt;Holds and unique seat_claims&lt;br&gt;Payment attempts and webhook inbox&lt;br&gt;Bookings, tickets and transactional outbox" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#FBF2DF;strokeColor=#B27A24;strokeWidth=1.7;fontColor=#233047;fontSize=13;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="70" y="690" width="855" height="115" as="geometry"/>
+        </mxCell>
+        <mxCell id="razorpay" value="&lt;b&gt;Razorpay&lt;/b&gt;&lt;br&gt;order → checkout&lt;br&gt;signed payment.captured" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#F0ECFA;strokeColor=#7658B5;strokeWidth=1.7;fontColor=#233047;fontSize=13;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1025" y="675" width="180" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="delivery" value="&lt;b&gt;Outbox consumers&lt;/b&gt;&lt;br&gt;email + partner updates&lt;br&gt;retry-safe delivery" style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#EAF1FB;strokeColor=#4D78B9;strokeWidth=1.7;fontColor=#233047;fontSize=13;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1230" y="675" width="180" height="100" as="geometry"/>
+        </mxCell>
+        <mxCell id="customer_to_api" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#4D78B9;strokeWidth=2;endArrow=block;endFill=1;fontColor=#233047;fontSize=12;labelBackgroundColor=#FBFAF7;" edge="1" parent="1" source="customer_app" target="customer_api">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="225" y="255"/>
+              <mxPoint x="202" y="340"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="partner_to_api" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#4D78B9;strokeWidth=2;endArrow=block;endFill=1;fontColor=#233047;fontSize=12;labelBackgroundColor=#FBFAF7;" edge="1" parent="1" source="partner_apps" target="partner_admin_api">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="740" y="255"/>
+              <mxPoint x="1007" y="340"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="organizer_to_api" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#4D78B9;strokeWidth=2;endArrow=block;endFill=1;fontColor=#233047;fontSize=12;labelBackgroundColor=#FBFAF7;" edge="1" parent="1" source="organizer_console" target="partner_admin_api">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1255" y="255"/>
+              <mxPoint x="1007" y="340"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="catalog_to_queue" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7658B5;strokeWidth=2;endArrow=block;endFill=1;fontColor=#233047;fontSize=12;labelBackgroundColor=#FBFAF7;" edge="1" parent="1" source="customer_api" target="queue_api">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="335" y="402"/>
+              <mxPoint x="365" y="402"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="queue_to_hold" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7658B5;strokeWidth=2;endArrow=block;endFill=1;fontColor=#233047;fontSize=12;labelBackgroundColor=#FBFAF7;" edge="1" parent="1" source="queue_api" target="hold_api">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="570" y="402"/>
+              <mxPoint x="600" y="402"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="queue_bypass" value="when disabled" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#5D6878;strokeWidth=2;endArrow=block;endFill=1;fontColor=#233047;fontSize=12;labelBackgroundColor=#FBFAF7;dashed=1;dashPattern=6 4;" edge="1" parent="1" source="customer_api" target="hold_api">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="335" y="470"/>
+              <mxPoint x="730" y="470"/>
+              <mxPoint x="730" y="455"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="hold_to_d1" value="conditional seat claim" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#B27A24;strokeWidth=2;endArrow=block;endFill=1;fontColor=#233047;fontSize=12;labelBackgroundColor=#FBFAF7;startArrow=block;startFill=1;" edge="1" parent="1" source="hold_api" target="d1_ledger">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="730" y="500"/>
+              <mxPoint x="730" y="625"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="inventory_to_d1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#4D78B9;strokeWidth=2;endArrow=block;endFill=1;fontColor=#233047;fontSize=12;labelBackgroundColor=#FBFAF7;" edge="1" parent="1" source="partner_admin_api" target="d1_ledger">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1007" y="470"/>
+              <mxPoint x="1007" y="620"/>
+              <mxPoint x="925" y="620"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="order_to_razorpay" value="create order" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7658B5;strokeWidth=2;endArrow=block;endFill=1;fontColor=#233047;fontSize=12;labelBackgroundColor=#FBFAF7;" edge="1" parent="1" source="payment_api" target="razorpay">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1280" y="485"/>
+              <mxPoint x="1280" y="640"/>
+              <mxPoint x="1115" y="640"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="razorpay_to_payment" value="capture webhook" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2A7569;strokeWidth=2;endArrow=block;endFill=1;fontColor=#233047;fontSize=12;labelBackgroundColor=#FBFAF7;" edge="1" parent="1" source="razorpay" target="payment_api">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1025" y="725"/>
+              <mxPoint x="985" y="725"/>
+              <mxPoint x="985" y="510"/>
+              <mxPoint x="1165" y="510"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="d1_to_delivery" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#4D78B9;strokeWidth=2;endArrow=block;endFill=1;fontColor=#233047;fontSize=12;labelBackgroundColor=#FBFAF7;" edge="1" parent="1" source="d1_ledger" target="delivery">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="925" y="745"/>
+              <mxPoint x="970" y="745"/>
+              <mxPoint x="970" y="795"/>
+              <mxPoint x="1215" y="795"/><mxPoint x="1215" y="725"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

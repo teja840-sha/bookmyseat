@@ -1,0 +1,91 @@
+<?xml version="1.0" ?>
+<mxfile host="app.diagrams.net" modified="2026-12-05T00:00:00.000Z" agent="Codex" version="24.7.5" type="device">
+  <diagram id="booking-flow" name="Booking flow">
+    <mxGraphModel dx="1360" dy="610" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1360" pageHeight="610" math="0" shadow="0">
+      <root>
+        <mxCell id="0"/>
+        <mxCell id="1" parent="0"/>
+        <mxCell id="step_find" value="&lt;b&gt;Find a show&lt;/b&gt;&lt;br&gt;Choose a city, date,&lt;br&gt;and event." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#EAF1FB;strokeColor=#4D78B9;strokeWidth=1.7;fontColor=#233047;fontSize=14;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="40" y="175" width="185" height="185" as="geometry"/>
+        </mxCell>
+        <mxCell id="step_open" value="&lt;b&gt;Enter at 10:00&lt;/b&gt;&lt;br&gt;When demand is high,&lt;br&gt;wait for your turn." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#F0ECFA;strokeColor=#7658B5;strokeWidth=1.7;fontColor=#233047;fontSize=14;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="255" y="175" width="185" height="185" as="geometry"/>
+        </mxCell>
+        <mxCell id="step_seat" value="&lt;b&gt;Choose a seat&lt;/b&gt;&lt;br&gt;See live availability;&lt;br&gt;one seat per buyer." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#EAF1FB;strokeColor=#4D78B9;strokeWidth=1.7;fontColor=#233047;fontSize=14;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="470" y="175" width="185" height="185" as="geometry"/>
+        </mxCell>
+        <mxCell id="step_hold" value="&lt;b&gt;Seats held&lt;/b&gt;&lt;br&gt;All selected seats are&lt;br&gt;reserved for 5 minutes." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#FBF2DF;strokeColor=#B27A24;strokeWidth=1.7;fontColor=#233047;fontSize=14;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="685" y="175" width="185" height="185" as="geometry"/>
+        </mxCell>
+        <mxCell id="step_pay" value="&lt;b&gt;Pay&lt;/b&gt;&lt;br&gt;Review the total and&lt;br&gt;complete checkout." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#F0ECFA;strokeColor=#7658B5;strokeWidth=1.7;fontColor=#233047;fontSize=14;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="900" y="175" width="185" height="185" as="geometry"/>
+        </mxCell>
+        <mxCell id="step_ticket" value="&lt;b&gt;Ticket confirmed&lt;/b&gt;&lt;br&gt;Verified payment puts&lt;br&gt;tickets in My tickets." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#E8F4F0;strokeColor=#2A7569;strokeWidth=1.7;fontColor=#233047;fontSize=14;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="1115" y="175" width="185" height="185" as="geometry"/>
+        </mxCell>
+        <mxCell id="flow_1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#233047;strokeWidth=2;endArrow=block;endFill=1;fontColor=#233047;fontSize=12;labelBackgroundColor=#FBFAF7;" edge="1" parent="1" source="step_find" target="step_open">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="237" y="267"/>
+              <mxPoint x="243" y="267"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow_2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#233047;strokeWidth=2;endArrow=block;endFill=1;fontColor=#233047;fontSize=12;labelBackgroundColor=#FBFAF7;" edge="1" parent="1" source="step_open" target="step_seat">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="452" y="267"/>
+              <mxPoint x="458" y="267"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow_3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#233047;strokeWidth=2;endArrow=block;endFill=1;fontColor=#233047;fontSize=12;labelBackgroundColor=#FBFAF7;" edge="1" parent="1" source="step_seat" target="step_hold">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="667" y="267"/>
+              <mxPoint x="673" y="267"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow_4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#233047;strokeWidth=2;endArrow=block;endFill=1;fontColor=#233047;fontSize=12;labelBackgroundColor=#FBFAF7;" edge="1" parent="1" source="step_hold" target="step_pay">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="882" y="267"/>
+              <mxPoint x="888" y="267"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="flow_5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#233047;strokeWidth=2;endArrow=block;endFill=1;fontColor=#233047;fontSize=12;labelBackgroundColor=#FBFAF7;" edge="1" parent="1" source="step_pay" target="step_ticket">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1097" y="267"/>
+              <mxPoint x="1103" y="267"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="seat_retry" value="&lt;b&gt;Seat already claimed&lt;/b&gt;&lt;br&gt;Availability refreshes;&lt;br&gt;choose another seat." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#F8ECE9;strokeColor=#A44E45;strokeWidth=1.7;fontColor=#233047;fontSize=13;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="470" y="420" width="400" height="78" as="geometry"/>
+        </mxCell>
+        <mxCell id="hold_expiry" value="&lt;b&gt;Hold expires or payment fails&lt;/b&gt;&lt;br&gt;Seat returns to sale. A late capture is reconciled and refunded." style="rounded=1;arcSize=12;whiteSpace=wrap;html=1;fillColor=#FBF2DF;strokeColor=#B27A24;strokeWidth=1.7;fontColor=#233047;fontSize=13;align=center;verticalAlign=middle;spacing=8;" vertex="1" parent="1">
+          <mxGeometry x="900" y="420" width="420" height="78" as="geometry"/>
+        </mxCell>
+        <mxCell id="retry_edge" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#A44E45;strokeWidth=2;endArrow=block;endFill=1;fontColor=#233047;fontSize=12;labelBackgroundColor=#FBFAF7;dashed=1;dashPattern=6 4;" edge="1" parent="1" source="step_seat" target="seat_retry">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="562" y="390"/>
+              <mxPoint x="562" y="405"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="expiry_edge" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#B27A24;strokeWidth=2;endArrow=block;endFill=1;fontColor=#233047;fontSize=12;labelBackgroundColor=#FBFAF7;dashed=1;dashPattern=6 4;" edge="1" parent="1" source="step_hold" target="hold_expiry">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="777" y="390"/>
+              <mxPoint x="777" y="405"/>
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
