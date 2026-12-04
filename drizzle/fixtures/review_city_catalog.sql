@@ -64,14 +64,14 @@ SELECT slug||'-r'||printf('%02d',row_no)||'-s'||printf('%02d',seat_no),event_id,
   CASE WHEN row_no<=5 THEN 'Premium' WHEN row_no<=15 THEN 'Standard' ELSE 'Value' END,
   char(64+row_no),seat_no,
   CASE WHEN row_no<=5 THEN 150000 WHEN row_no<=15 THEN 100000 ELSE 65000 END,
-  'INR',(seat_no-11.5+CASE WHEN seat_no>5 THEN 1 ELSE 0 END+CASE WHEN seat_no>15 THEN 1 ELSE 0 END)*(1+row_no*0.008),
-  row_no*1.05+abs(seat_no-10.5)*abs(seat_no-10.5)*0.006,row_no*0.14,
+  'INR',seat_no-11.5+CASE WHEN seat_no>5 THEN 1 ELSE 0 END+CASE WHEN seat_no>15 THEN 1 ELSE 0 END,
+  row_no*1.05,row_no*0.14,
   0,'standard'
 FROM layout;
 
 UPDATE seats
-SET x=(seat_number-11.5+CASE WHEN seat_number>5 THEN 1 ELSE 0 END+CASE WHEN seat_number>15 THEN 1 ELSE 0 END)*(1+(unicode(row_label)-64)*0.008),
-    y=(unicode(row_label)-64)*1.05+abs(seat_number-10.5)*abs(seat_number-10.5)*0.006,
+SET x=seat_number-11.5+CASE WHEN seat_number>5 THEN 1 ELSE 0 END+CASE WHEN seat_number>15 THEN 1 ELSE 0 END,
+    y=(unicode(row_label)-64)*1.05,
     z=(unicode(row_label)-64)*0.14,
     accessible=0,
     seat_type='standard'
