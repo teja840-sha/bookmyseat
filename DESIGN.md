@@ -26,7 +26,7 @@ Events store sale window, seat-map version, price, buyer cap, and inventory auth
 
 **Decision.** Sell only authorized shared inventory or this channel's assigned seats.
 
-**Rationale.** A local database cannot prevent an external sale.
+**Rationale.** This is the hardest system decision: no local transaction can coordinate with a marketplace we do not control.
 
 **Trade-off accepted.** Allocations fragment inventory; shared access needs venue agreements and reconciliation.
 
@@ -38,7 +38,7 @@ Events store sale window, seat-map version, price, buyer cap, and inventory auth
 
 **Decision.** Claim all seats in one D1 batch with unique `seat_id`.
 
-**Rationale.** The database decides; the group succeeds completely or not at all.
+**Rationale.** This is the hardest runtime path: one transaction must resolve concurrent claims and commit the whole group or none of it.
 
 **Trade-off accepted.** Losing requests refresh availability.
 
