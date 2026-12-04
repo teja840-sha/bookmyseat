@@ -52,7 +52,7 @@ export default function ShowBooking({ slug }: { slug: string }) {
   const [show, setShow] = useState<Show | null>(null);
   const [seats, setSeats] = useState<Seat[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [view, setView] = useState<"map" | "3d">("map");
+  const [view, setView] = useState<"map" | "3d" | "pov">("map");
   const [sceneReset, setSceneReset] = useState(0);
   const [loading, setLoading] = useState(true);
   const [posterFailed, setPosterFailed] = useState(false);
@@ -71,11 +71,13 @@ export default function ShowBooking({ slug }: { slug: string }) {
     if (new URLSearchParams(window.location.search).has("signin")) setSigninOpen(true);
   }, []);
 
-  const refreshSeats = useCallback(async (eventSlug: string) => {
+  const refreshSeats = useCallback(async (eventSlug: string): Promise<Seat[] | null> => {
     const response = await fetch(`/api/events/${encodeURIComponent(eventSlug)}/seats`, { cache: "no-store" });
-    if (!response.ok) return;
+    if (!response.ok) return null;
     const payload = await response.json() as { seats: Seat[] };
-    setSeats(payload.seats ?? []);
+    const latest = payload.seats ?? [];
+    setSeats(latest);
+    return latest;
   }, []);
 
   const refreshQueue = useCallback(async (eventSlug: string, join = false) => {
@@ -155,17 +157,40 @@ export default function ShowBooking({ slug }: { slug: string }) {
   }, [seats, hold]);
 
   const selectedSeats = useMemo(() => seats.filter((seat) => selected.has(seat.id)), [seats, selected]);
-  const sections = useMemo(() => {
-    const result = new Map<string, Map<string, Seat[]>>();
+  const seatRows = useMemo(() => {
+    const rows = new Map<string, Seat[]>();
     for (const seat of seats) {
-      if (!result.has(seat.section_name)) result.set(seat.section_name, new Map());
-      const rows = result.get(seat.section_name)!;
       if (!rows.has(seat.row_label)) rows.set(seat.row_label, []);
       rows.get(seat.row_label)!.push(seat);
     }
-    for (const rows of result.values()) for (const row of rows.values()) row.sort((a, b) => a.seat_number - b.seat_number);
-    return result;
+    for (const row of rows.values()) row.sort((a, b) => a.seat_number - b.seat_number);
+    return [...rows.entries()].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }));
   }, [seats]);
+  const priceTiers = useMemo(() => {
+    const tiers = new Map<string, { name: string; price: number; currency: string; firstRow: string; lastRow: string }>();
+    for (const [row, rowSeats] of seatRows) {
+      const seat = rowSeats[0];
+      if (!seat) continue;
+      const existing = tiers.get(seat.section_name);
+      if (existing) { existing.lastRow = row; existing.price = Math.min(existing.price, ...rowSeats.map((item) => item.price_minor)); }
+      else tiers.set(seat.section_name, { name: seat.section_name, price: Math.min(...rowSeats.map((item) => item.price_minor)), currency: seat.currency, firstRow: row, lastRow: row });
+    }
+    return [...tiers.values()].sort((a, b) => a.firstRow.localeCompare(b.firstRow, undefined, { numeric: true }));
+  }, [seatRows]);
+  const mapLayout = useMemo(() => {
+    if (!seats.length) return { width: 900, height: 670, positions: new Map<string, { left: number; top: number }>(), rowLabels: new Map<string, number>() };
+    const minX = Math.min(...seats.map((seat) => seat.x));
+    const maxX = Math.max(...seats.map((seat) => seat.x));
+    const minY = Math.min(...seats.map((seat) => seat.y));
+    const maxY = Math.max(...seats.map((seat) => seat.y));
+    const left = 112;
+    const top = 118;
+    const xScale = 24;
+    const yScale = 18;
+    const positions = new Map(seats.map((seat) => [seat.id, { left: left + (seat.x - minX) * xScale, top: top + (seat.y - minY) * yScale }]));
+    const rowLabels = new Map(seatRows.map(([row, rowSeats]) => [row, top + ((rowSeats.reduce((sum, seat) => sum + seat.y, 0) / rowSeats.length) - minY) * yScale]));
+    return { width: left * 2 + (maxX - minX) * xScale, height: top + (maxY - minY) * yScale + 44, positions, rowLabels };
+  }, [seats, seatRows]);
   const subtotal = selectedSeats.reduce((sum, seat) => sum + seat.price_minor, 0);
   const fee = show ? Math.floor(subtotal * show.service_fee_bps / 10000) : 0;
   const tax = show ? Math.floor(fee * show.gst_bps / 10000) : 0;
@@ -208,10 +233,20 @@ export default function ShowBooking({ slug }: { slug: string }) {
         const storageKey = `bms-idempotency:${show.id}:${seatKey}`;
         let idempotencyKey = sessionStorage.getItem(storageKey);
         if (!idempotencyKey) { idempotencyKey = crypto.randomUUID(); sessionStorage.setItem(storageKey, idempotencyKey); }
-        const response = await fetch("/api/holds", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": idempotencyKey, ...(queue?.admission_token ? { "x-bookmyseat-admission": queue.admission_token } : {}) }, body: JSON.stringify({ event_id: show.id, seat_ids: [...selected], seat_map_version: show.seat_map_version }) });
-        const payload = await response.json() as { hold?: HoldState; booking?: { id: string }; free?: boolean; error?: { code?: string; message?: string } };
+        const requestHold = (key: string) => fetch("/api/holds", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": key, ...(queue?.admission_token ? { "x-bookmyseat-admission": queue.admission_token } : {}) }, body: JSON.stringify({ event_id: show.id, seat_ids: [...selected], seat_map_version: show.seat_map_version }) });
+        let response = await requestHold(idempotencyKey);
+        let payload = await response.json() as { hold?: HoldState; booking?: { id: string }; free?: boolean; error?: { code?: string; message?: string } };
+        if (payload.error?.code === "hold_expired") {
+          sessionStorage.removeItem(storageKey);
+          const latestSeats = await refreshSeats(show.slug);
+          const stillAvailable = latestSeats && [...selected].every((seatId) => latestSeats.some((seat) => seat.id === seatId && seat.status === "available"));
+          if (!stillAvailable) throw new Error("One or more seats were just taken. Choose available seats again.");
+          idempotencyKey = crypto.randomUUID();
+          sessionStorage.setItem(storageKey, idempotencyKey);
+          response = await requestHold(idempotencyKey);
+          payload = await response.json() as typeof payload;
+        }
         if (!response.ok || !payload.hold) {
-          if (payload.error?.code === "hold_expired") sessionStorage.removeItem(storageKey);
           if (payload.error?.code === "active_hold_exists") setMessage("These seats are already held in another tab. Switch back to that tab to finish or release them.");
           else throw new Error(apiError(payload, "Those seats couldn't be held."));
           await refreshSeats(show.slug);
@@ -305,19 +340,22 @@ export default function ShowBooking({ slug }: { slug: string }) {
       {!accountEmail ? <><p className="eyebrow">Tickets are in high demand</p><h2>Sign in to take your place.</h2><p>We’ll keep your place here while seats become available.</p><button className="primary-button" onClick={() => setSigninOpen(true)}>Sign in</button></> : queue?.state === "waiting" ? <><p className="eyebrow">Tickets are in high demand</p><h2>You’re in the queue.</h2><p>{queue.people_ahead === 0 ? "You’re next. We’ll bring you in as soon as seats open up." : `${queue.people_ahead ?? "A few"} people ahead of you. Keep this page open and we’ll let you know when it’s your turn.`}</p><span className="queue-live"><i /> Your place is saved</span></> : <><p className="eyebrow">Tickets are in high demand</p><h2>Get ready to choose your seats.</h2><p>When your turn comes, you’ll have a few minutes to pick seats and check out.</p><button className="primary-button" disabled={queueBusy} onClick={() => void enterQueue()}>{queueBusy ? "Joining…" : "Join the queue"}</button></>}
     </section> : show.queue_enabled && queue?.state === "checked_out" && !hold ? <section className="queue-card"><p className="eyebrow">Your booking</p><h2>Your seats are held.</h2><p>Open My tickets or return to the tab where you chose your seats.</p><a className="primary-button" href="/tickets">View my tickets</a></section> : <>
       <section className="seat-picker-section">
-        <div className="seat-picker-title"><div><p className="eyebrow">Choose your seats</p><h2>Seating plan</h2><p className="seat-limit">Up to {show.max_seats_per_user} seats per account</p></div><div className="seat-view-tools"><div className="map-view-toggle" role="group" aria-label="Seat view"><button type="button" className={view === "map" ? "selected" : ""} aria-pressed={view === "map"} onClick={() => setView("map")}>Seat map</button><button type="button" className={view === "3d" ? "selected" : ""} aria-pressed={view === "3d"} disabled={!seats.length} onClick={() => setView("3d")}>3D view</button></div>{view === "3d" && <button type="button" className="scene-reset" onClick={() => setSceneReset((value) => value + 1)}>Reset view</button>}</div></div>
+        <div className="seat-picker-title"><div><p className="eyebrow">Choose your seats</p><h2>Seating plan</h2><p className="seat-limit">Up to {show.max_seats_per_user} seats per account</p></div><div className="seat-view-tools"><div className="map-view-toggle" role="group" aria-label="Choose how to view seats"><button type="button" className={view === "map" ? "selected" : ""} aria-pressed={view === "map"} onClick={() => setView("map")}>2D seat map</button><button type="button" className={view === "3d" ? "selected" : ""} aria-pressed={view === "3d"} disabled={!seats.length} onClick={() => setView("3d")}>3D overview</button><button type="button" className={view === "pov" ? "selected" : ""} aria-pressed={view === "pov"} disabled={!seats.length} onClick={() => setView("pov")}>Seat view</button></div>{view !== "map" && <button type="button" className="scene-reset" onClick={() => setSceneReset((value) => value + 1)}>Reset view</button>}</div></div>
         <div className="seat-legend" aria-label="Seat availability"><span><i className="legend-available" />Available</span><span><i className="legend-selected" />Selected</span><span><i className="legend-held" />On hold</span><span><i className="legend-sold" />Sold</span><span><i className="legend-accessible" />Accessible</span></div>
-        {view === "3d" ? <Suspense fallback={<div className="map-loading" role="status">Loading the 3D seat view…</div>}><SeatScene key={sceneReset} seats={seats} selected={selected} onToggle={toggleSeat} /></Suspense> : <div className="seat-map-panel">
-          <div className="stage-label">STAGE</div>
-          <div className="seat-map-sections">{[...sections.entries()].map(([section, rows]) => {
-            const sectionSeats = [...rows.values()].flat();
-            const fromPrice = Math.min(...sectionSeats.map((seat) => seat.price_minor));
-            const currency = sectionSeats[0]?.currency ?? show.currency;
-            return <section className="seat-section" key={section}><div className="seat-section-heading"><h3>{section}</h3><span>From {price(fromPrice, currency)}</span></div>{[...rows.entries()].map(([row, rowSeats]) => <div className="seat-row" key={`${section}-${row}`}><span className="row-label">{row}</span><div className="seat-row-buttons">{rowSeats.map((seat) => <button type="button" key={seat.id} disabled={seat.status !== "available" || Boolean(hold)} className={`seat-dot ${seat.status} ${selected.has(seat.id) ? "chosen" : ""} ${seat.accessible ? "accessible" : ""}`} aria-pressed={selected.has(seat.id)} aria-label={`${section}, row ${row}, seat ${seat.seat_number}, ${seat.status === "available" ? price(seat.price_minor, seat.currency) : seatStatusLabel(seat.status)}${seat.accessible ? ", accessible seat" : ""}`} onClick={() => toggleSeat(seat.id)} title={`${row}${seat.seat_number} · ${seat.status === "available" ? price(seat.price_minor, seat.currency) : seatStatusLabel(seat.status)}${seat.accessible ? " · accessible" : ""}`}>{seat.seat_number}</button>)}</div><span className="row-label row-label-end">{row}</span></div>)}</section>;
-          })}</div>
+        {view !== "map" ? <Suspense fallback={<div className="map-loading" role="status">Loading the 3D seat view…</div>}><SeatScene key={sceneReset} seats={seats} selected={selected} onToggle={toggleSeat} mode={view} /></Suspense> : <div className="seat-map-panel">
+          <div className="seat-price-tiers" aria-label="Prices by section">{priceTiers.map((tier) => <div key={tier.name}><strong>{tier.name}</strong><span>Rows {tier.firstRow}–{tier.lastRow}</span><b>From {price(tier.price, tier.currency)}</b></div>)}</div>
+          <div className="amphi-layout" role="group" aria-label="Auditorium seat map" style={{ width: `${mapLayout.width}px`, height: `${mapLayout.height}px` }}>
+            <div className="stage-label">STAGE</div>
+            <div className="amphi-floor" aria-hidden="true" />
+            {seatRows.map(([row]) => <span className="amphi-row-label" key={row} style={{ top: `${mapLayout.rowLabels.get(row) ?? 0}px` }}>{row}</span>)}
+            {seats.map((seat) => {
+              const position = mapLayout.positions.get(seat.id) ?? { left: 0, top: 0 };
+              return <button type="button" key={seat.id} disabled={seat.status !== "available" || Boolean(hold)} className={`seat-dot ${seat.status} ${selected.has(seat.id) ? "chosen" : ""} ${seat.accessible ? "accessible" : ""}`} style={{ left: `${position.left}px`, top: `${position.top}px` }} aria-pressed={selected.has(seat.id)} aria-label={`${seat.section_name}, row ${seat.row_label}, seat ${seat.seat_number}, ${seat.status === "available" ? price(seat.price_minor, seat.currency) : seatStatusLabel(seat.status)}${seat.accessible ? ", accessible seat" : ""}`} onClick={() => toggleSeat(seat.id)} title={`${seat.section_name} · ${seat.row_label}${seat.seat_number} · ${seat.status === "available" ? price(seat.price_minor, seat.currency) : seatStatusLabel(seat.status)}${seat.accessible ? " · accessible" : ""}`}>{seat.seat_number}</button>;
+            })}
+          </div>
           {seats.length === 0 && <div className="empty-seat-map"><p>Seat details aren’t available yet.</p></div>}
         </div>}
-        <p className="map-help">{show.available_count === 0 ? "No seats are available at the moment. Check back later in case a hold expires." : view === "3d" ? "Drag to rotate and scroll to zoom. Your selection stays in sync with the seat map." : "Select up to 10 seats. They’re reserved when you continue."}</p>
+        <p className="map-help">{show.available_count === 0 ? "No seats are available at the moment. Check back later in case a hold expires." : view === "pov" ? "A seat-level view toward the stage. Drag to look around; scroll to adjust your view." : view === "3d" ? "Drag to rotate the auditorium; scroll to zoom. Your selection stays in sync with the seat map." : "Scroll across the bowl to see every section. Select up to 10 seats; they’re reserved when you continue."}</p>
       </section>
       <details className="policy-panel"><summary>Cancellation and refund policy</summary><p>{show.cancellation_policy || "The organizer has not added a cancellation policy yet. Ticket sales are paused until they do."}</p></details>
 

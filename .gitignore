@@ -28,8 +28,11 @@ yarn-error.log*
 
 # Local environment and keys
 .env*
+!.env.example
 .dev.vars*
 *.pem
+/secrets.env
+/.owner_key
 
 # Checkout-local tool state
 /.wrangler/

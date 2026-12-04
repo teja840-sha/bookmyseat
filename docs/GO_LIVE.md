@@ -1,6 +1,6 @@
 # Go live
 
-BookMySeat has a real D1 inventory ledger, Google OAuth customer flow, Razorpay order and capture verification, signed tickets, venue scan API, partner API and operator publishing API. This checkout does not contain live OAuth/payment credentials or a real venue's authorized inventory. Keep sales disabled until the setup below is complete.
+BookMySeat has a D1 inventory ledger, Google OAuth customer flow, Razorpay order and capture verification, signed tickets, venue scan API, partner API and operator publishing API. Production migrations create the schema only; production starts with an empty catalogue. An optional set of fictional review listings is kept in `drizzle/fixtures/review_city_catalog.sql` for local preview use and must never be applied to a remote database. This checkout does not contain live OAuth/payment credentials; paid checkout and sign-in fail closed until those credentials are configured.
 
 ## 1. Connect payment and email
 
@@ -24,7 +24,7 @@ Add these values in the Site's production secret store. Never commit them or pas
 
 The application rejects customer sign-in when the Google OAuth client or stable email identity pepper is missing and rejects paid checkout when the Razorpay keys are missing. Google sign-in uses a per-tab state cookie and PKCE, verifies the email through Google's userinfo endpoint, and stores the Google subject against the existing customer ID. A verified email change updates that same customer when the new email is unclaimed; conflicting accounts are never merged automatically. OAuth tokens are not persisted. Do not switch to live Razorpay keys until the account is enabled for the payment methods being sold, including UPI and cards. Test Mode is useful for validating the provider callback and webhook contract; it is not a production sale and must never be presented as one.
 
-Register `https://bookmyseat-tickets.glacialsundae16.chatgpt.site/api/webhooks/razorpay` in Razorpay and subscribe to `payment.captured`. Copy that webhook's signing secret into `RAZORPAY_WEBHOOK_SECRET`. Check an actual captured payment and a replayed webhook in the Razorpay dashboard before opening a real sale.
+Register `https://bookmyseat.sivateja.dev/api/webhooks/razorpay` in Razorpay and subscribe to `payment.captured`. Copy that webhook's signing secret into `RAZORPAY_WEBHOOK_SECRET`. Check an actual captured payment and a replayed webhook in the Razorpay dashboard before opening a real sale.
 
 Verify the sender domain in Resend. Booking confirmation email is sent with an idempotency key; each QR remains available in the signed-in ticket history even if email delivery is delayed.
 
@@ -42,7 +42,7 @@ This build supports the first two. It does not have a production connector to Bo
 
 ## 3. Apply and verify storage
 
-The Site deployment applies pending D1 migrations before publishing the Worker. Review the SQL and Drizzle snapshot files in `drizzle/`; each migration is ordered and schema-only. Local preview migrations use `.wrangler/state` and are separate from hosted D1.
+Apply the numbered production D1 migrations in order before publishing the Worker. Review every SQL file and Drizzle snapshot in `drizzle/`; the review fixture under `drizzle/fixtures/` is not a migration and must only be used with a local preview database. Local preview migrations use `.wrangler/state` and are separate from hosted D1.
 
 After deployment, call `GET /api/health`. It must report the database, Google sign-in, booking email and payment capabilities as configured before opening paid sales. Publish one organizer-approved event, inspect its public catalog and seat map, then create and release one hold using the production inventory. Do not use a sample show or copy live seats into a test event.
 

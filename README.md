@@ -2,7 +2,7 @@
 
 A ticketing product for real events: discover a show, choose seats from its published map, reserve the complete selection, pay through Razorpay, and receive one-use tickets. Organizers and authorized channel partners publish and read the same BookMySeat inventory pool through the API.
 
-The customer app does not contain a fixture show or a successful-payment simulator. The catalog remains empty until an operator publishes real event data. Payment and email actions fail closed when their runtime credentials are absent.
+Production starts with an empty catalogue. The optional 30-show review fixture lives at `drizzle/fixtures/review_city_catalog.sql`; it is only for a local preview database and must never be applied to production. Those fictional listings are not venue-authorized events or commercial inventory. Razorpay and customer sign-in remain fail-closed until production credentials are configured.
 
 ## Product surfaces
 
@@ -29,7 +29,7 @@ For local development, run `npm run build` once to create `dist/server/wrangler.
 node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1 execute DB --local --config dist/server/wrangler.json --persist-to .wrangler/state --file drizzle/0000_bitter_zzzax.sql
 ```
 
-Repeat for every pending SQL migration, then start the app with `npm run dev`.
+Apply only the numbered production migrations in `drizzle/`, in order. To load fictional listings for local UI review only, apply `drizzle/fixtures/review_city_catalog.sql` to the local database after the schema migrations. Never run it against a remote database. Then start the app with `npm run dev`.
 
 ## Runtime configuration
 
