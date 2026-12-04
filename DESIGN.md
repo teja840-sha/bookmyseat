@@ -2,15 +2,74 @@
 
 ## Shape and authority
 
-```text
-Buyers / authorized sales channels
-              │ event, seats, idempotency key
-              ▼
-     Cloudflare Worker API ─── Razorpay (orders, captured-payment webhook)
-              │                                  │
-              └──────────── D1 inventory ledger ◄┘
-                           │
-                           └── outbox → email / partner updates
+```mermaid
+flowchart LR
+  subgraph Clients["Clients and operators"]
+    Buyer["Customer app<br/>catalog and seat map"]
+    Channel["Authorized channel<br/>shared seat IDs"]
+    Operator["Organizer<br/>event and inventory setup"]
+  end
+
+  subgraph Worker["BookMySeat Cloudflare Worker"]
+    Catalog["Customer API<br/>catalog and scheduled-sale gate"]
+    PartnerAPI["Partner API<br/>scoped channel key"]
+    AdminAPI["Admin API<br/>authorized inventory"]
+    Queue["Queue admission<br/>optional per event"]
+    Hold["Hold API<br/>idempotency and 5-minute TTL"]
+    Order["Payment order API"]
+    Webhook["Webhook verifier<br/>signature and event dedupe"]
+    Confirm["Confirm booking<br/>only for captured payment"]
+  end
+
+  D1[("Cloudflare D1<br/>events · seats · seat_claims<br/>holds · bookings · tickets<br/>payment attempts · webhook inbox<br/>queue entries · outbox")]
+  Razorpay["Razorpay<br/>checkout and captured events"]
+  Delivery["Outbox consumers<br/>email and partner updates"]
+
+  Buyer -->|browse and select| Catalog
+  Channel --> PartnerAPI
+  Operator --> AdminAPI
+  Catalog -->|scheduled sale + availability| D1
+  D1 -->|events and seats| Catalog
+  AdminAPI -->|authorized event + seats| D1
+  Catalog -->|if queue is enabled| Queue
+  PartnerAPI -->|if queue is enabled| Queue
+  Queue -->|join, admit, rate limit| D1
+  D1 -->|queue position + admission| Queue
+  Queue -->|admission token| Hold
+  Catalog -->|queue disabled| Hold
+  PartnerAPI -->|queue disabled| Hold
+  Hold -->|atomic hold + seat claims| D1
+  Buyer -->|checkout after holding seats| Order
+  Order -->|load hold and stored quote| D1
+  Order -->|create order| Razorpay
+  Order -->|order ID and amount| Buyer
+  Buyer -->|checkout| Razorpay
+  Razorpay -->|browser return is not proof| Buyer
+  Razorpay -->|signed payment.captured| Webhook
+  Webhook --> Confirm
+  Confirm -->|verify amount, dedupe, commit booking| D1
+  D1 -->|pending outbox rows| Delivery
+
+  subgraph Local["Local tests · isolated from production"]
+    Runner["npm test"]
+    Handler["same handleApi handler"]
+    SQLite[("Migrated in-memory SQLite")]
+    Dummy["Stubbed order response<br/>signed dummy webhook"]
+  end
+  Runner --> Handler
+  Handler -->|queries and atomic batch adapter| SQLite
+  Handler -->|stubbed provider calls| Dummy
+
+  classDef client fill:#eaf2ff,stroke:#4b73a6,color:#15253d
+  classDef worker fill:#e8f5f2,stroke:#267a69,color:#12352f
+  classDef ledger fill:#fff3d6,stroke:#b88731,color:#3b2c10
+  classDef external fill:#f2edff,stroke:#7a62ac,color:#2d2142
+  classDef local fill:#f4f1fa,stroke:#8b79ac,color:#2e2142
+  class Buyer,Channel,Operator client
+  class Catalog,PartnerAPI,AdminAPI,Queue,Hold,Order,Webhook,Confirm worker
+  class D1 ledger
+  class Razorpay,Delivery external
+  class Runner,Handler,SQLite,Dummy local
 ```
 
 The Worker validates every write; the browser and queue never own inventory. D1 is the single inventory authority for this event. Every approved channel lists the same event and seat IDs from one inventory pool, so a sale from one channel removes that seat for all others. A venue must authorize a shared inventory API or allocate BookMySeat an exclusive seat block; a public listing on another ticketing site is not access to that site's private seat database.

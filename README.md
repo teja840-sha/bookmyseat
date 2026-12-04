@@ -4,6 +4,37 @@ A ticketing product for real events: discover a show, choose seats from its publ
 
 Production contains no real inventory. A 30-show fictional review catalogue is available in `drizzle/fixtures/review_city_catalog.sql`; its events are marked preview-only, visibly labeled, and rejected by the hold API. These listings and seat maps are for browsing only, never venue-authorized tickets. Razorpay and customer sign-in remain fail-closed until production credentials are configured.
 
+## Booking journey
+
+The take-home event opens on its scheduled sale time, allows one seat per buyer, and holds the seat for five minutes. A booking becomes confirmed only after payment is captured.
+
+```mermaid
+flowchart TD
+  discover["Find a show"] --> open["Sale opens<br/>at the scheduled time"]
+  open --> queue{"Is a queue active for this show?"}
+  queue -- "Yes" --> wait["Join the queue<br/>continue when admitted"]
+  queue -- "No" --> choose["Choose a seat"]
+  wait --> choose
+  choose --> hold["Hold the seat<br/>for five minutes"]
+  hold --> available{"Was it still available?"}
+  available -- "No" --> refresh["Refresh the map<br/>and choose again"]
+  refresh --> choose
+  available -- "Yes" --> review["Review the order"]
+  review --> checkout["Pay through Razorpay"]
+  checkout --> captured{"Payment captured<br/>before the hold expires?"}
+  captured -- "No" --> released["Hold expires<br/>seat returns to sale"]
+  captured -- "Yes" --> ticket["Booking confirmed<br/>ticket appears in My tickets"]
+
+  classDef action fill:#e8f5f2,stroke:#267a69,color:#12352f
+  classDef decision fill:#fff3d6,stroke:#b88731,color:#3b2c10
+  classDef recovery fill:#f5f1e8,stroke:#a1844f,color:#3b3020
+  class discover,open,wait,choose,hold,review,checkout,ticket action
+  class queue,available,captured decision
+  class refresh,released recovery
+```
+
+On a test-only show, checkout uses test payment credentials and tickets are void; they are not valid for venue entry.
+
 ## Product surfaces
 
 - `/` — city selection, search, date filtering, and published events.
