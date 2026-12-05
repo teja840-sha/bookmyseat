@@ -6,7 +6,7 @@ Production contains no real inventory. A 30-show fictional review catalogue is a
 
 ## Booking journey
 
-The take-home event opens on its scheduled sale time, allows one seat per buyer, and holds the seat for five minutes. A booking becomes confirmed only after payment is captured.
+The take-home event opens on its scheduled sale time and enforces the brief's one-seat-per-buyer cap. Product events use their configured limit, 10 seats per buyer by default. Holds last five minutes; a booking is confirmed only after payment capture.
 
 ![Customer booking journey](docs/diagrams/booking-journey.svg)
 

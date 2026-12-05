@@ -7,7 +7,7 @@ At 10:00, a crowd races for 500 seats. An atomic database claim gives each seat 
 ## Important facts
 
 1. The event opens at 10:00 and has 500 seats.
-2. One person may book one seat.
+2. The take-home event sets the brief's one-seat-per-person cap. Product events allow up to 10 seats per buyer by default, configurable per event.
 3. A hold expires after five minutes unless confirmed.
 4. SQLite or an in-memory store is allowed. Expiry, concurrency, and ten-times-crowd work are optional stretches.
 
@@ -113,6 +113,6 @@ One Worker serves customer, organizer, and partner APIs. D1 stores events, seats
 
 ## Hold and confirmation path
 
-1. Check identity, sale time, admission, one-seat cap, map, price, and idempotency.
+1. Check identity, sale time, admission, the event's buyer cap, map, price, and idempotency. The take-home cap is one; product events can allow up to ten.
 2. In one batch, expire stale claims and claim the unique `seat_id`; a competitor loses.
 3. Confirm the frozen quote from verified capture while valid; commit booking, ticket, and outbox. Refund late capture.
