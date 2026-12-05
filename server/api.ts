@@ -368,8 +368,8 @@ async function createEvent(request: Request, env: Env, db: D1) {
     await db.batch([
       db.prepare("INSERT OR IGNORE INTO partner_channels(id,name,status) VALUES('bookmyseat','BookMySeat','active')"),
       db.prepare("INSERT INTO organizers(id,name,status) VALUES(?,?,'active') ON CONFLICT(id) DO UPDATE SET name=excluded.name,status='active'").bind(organizer.id, organizer.name.trim()),
-      db.prepare(`INSERT INTO events(id,organizer_id,slug,title,description,category,poster_url,venue_name,venue_address,city,starts_at,ends_at,doors_at,sales_open_at,sales_close_at,cancellation_policy,currency,status,inventory_mode,service_fee_bps,gst_bps,hold_seconds,queue_enabled,concurrent_checkout_limit)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(eventId, organizer.id, event.slug, event.title.trim(), event.description?.trim() ?? "", event.category?.trim() ?? null, event.poster_url ?? null, event.venue_name.trim(), event.venue_address?.trim() ?? "", event.city.trim(), startsAt, endsAt, doorsAt, salesOpen, salesClose, event.cancellation_policy?.trim() ?? "", currency, publishStatus, mode, feeBps, gstBps, holdSeconds, event.queue_enabled ? 1 : 0, maxActive),
+      db.prepare(`INSERT INTO events(id,organizer_id,slug,title,description,category,poster_url,venue_name,venue_address,city,starts_at,ends_at,doors_at,sales_open_at,sales_close_at,cancellation_policy,currency,status,inventory_mode,max_seats_per_user,service_fee_bps,gst_bps,hold_seconds,queue_enabled,concurrent_checkout_limit)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(eventId, organizer.id, event.slug, event.title.trim(), event.description?.trim() ?? "", event.category?.trim() ?? null, event.poster_url ?? null, event.venue_name.trim(), event.venue_address?.trim() ?? "", event.city.trim(), startsAt, endsAt, doorsAt, salesOpen, salesClose, event.cancellation_policy?.trim() ?? "", currency, publishStatus, mode, 1, feeBps, gstBps, holdSeconds, event.queue_enabled ? 1 : 0, maxActive),
       db.prepare("INSERT INTO inventory_pools(id,event_id,seat_map_version,authority,status) VALUES(?,?,1,'bookmyseat-central','active')").bind(poolId, eventId),
       db.prepare(`INSERT INTO seats(id,event_id,section_name,row_label,seat_number,price_minor,currency,x,y,z,accessible,seat_type)
         SELECT json_extract(value,'$.id'),?,json_extract(value,'$.section_name'),json_extract(value,'$.row_label'),json_extract(value,'$.seat_number'),json_extract(value,'$.price_minor'),json_extract(value,'$.currency'),json_extract(value,'$.x'),json_extract(value,'$.y'),json_extract(value,'$.z'),json_extract(value,'$.accessible'),json_extract(value,'$.seat_type') FROM json_each(?)`).bind(eventId, seatsJson),
@@ -823,7 +823,7 @@ async function createHold(request: Request, env: Env, db: D1, identity?: Booking
       if (retry.request_digest === expected && retry.status === "active" && retry.expires_at > now()) return reply({ hold: retry, seat_ids: seatIds }, 200);
       if (retry.request_digest !== expected) return fail("This Idempotency-Key was already used for a different seat selection.", 409, "idempotency_conflict");
     }
-    if (message.includes("seat_limit_reached")) return fail("You can book up to 10 seats for this show.", 409, "seat_limit_reached");
+    if (message.includes("seat_limit_reached")) return fail("Only one seat per person is allowed for this show.", 409, "seat_limit_reached");
     if (message.includes("one_active_hold_per_customer_event")) return fail("You already have seats held for this show in another tab. Finish or release that selection first.", 409, "active_hold_exists");
     if (customerId && eventId) {
       const activeHold = await db.prepare("SELECT 1 AS active FROM holds WHERE customer_id=? AND event_id=? AND status='active' AND expires_at>unixepoch() LIMIT 1")

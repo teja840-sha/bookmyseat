@@ -107,7 +107,7 @@ CREATE TABLE `events` (
 	`status` text DEFAULT 'draft' NOT NULL,
 	`inventory_mode` text DEFAULT 'central' NOT NULL,
 	`seat_map_version` integer DEFAULT 1 NOT NULL,
-	`max_seats_per_user` integer DEFAULT 10 NOT NULL,
+	`max_seats_per_user` integer DEFAULT 1 NOT NULL,
 	`hold_seconds` integer DEFAULT 300 NOT NULL,
 	`service_fee_bps` integer DEFAULT 0 NOT NULL,
 	`gst_bps` integer DEFAULT 0 NOT NULL,

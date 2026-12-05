@@ -40,7 +40,7 @@ Partner `customer_ref` values are hashed with the channel namespace. They must b
 | `403` | API key lacks the required scope or request origin failed | Correct key scope or use same-origin/server-to-server request. |
 | `404` | Show, listing, hold, or ticket is not visible to this identity | Do not reveal another channel’s hold or private event. |
 | `409 seats_unavailable` | At least one seat was claimed before this request committed | Refresh all seats and ask the buyer to choose again. |
-| `409 seat_limit_reached` | Account would exceed 10 confirmed + held seats for the event | Keep the existing seats; do not split into another hold. |
+| `409 seat_limit_reached` | Account already has one confirmed or held seat for the event | Keep the existing seat; a second hold is not allowed. |
 | `409 idempotency_conflict` | Same key was sent with a different request | Generate a new key only for a genuinely new request. |
 | `410` | Hold/admission expired | Release the old selection; if payment was captured, refund it. |
 | `429` | Queue poll/rate limit | Respect `poll_after_seconds`; do not hammer retries. |

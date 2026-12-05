@@ -40,7 +40,7 @@ export const events = sqliteTable("events", {
   previewOnly: integer("preview_only", { mode: "boolean" }).notNull().default(false),
   testOnly: integer("test_only", { mode: "boolean" }).notNull().default(false),
   inventoryMode: text("inventory_mode", { enum: ["central", "allocated", "listing_only"] }).notNull().default("central"),
-  seatMapVersion: integer("seat_map_version").notNull().default(1), maxSeatsPerUser: integer("max_seats_per_user").notNull().default(10), holdSeconds: integer("hold_seconds").notNull().default(300),
+  seatMapVersion: integer("seat_map_version").notNull().default(1), maxSeatsPerUser: integer("max_seats_per_user").notNull().default(1), holdSeconds: integer("hold_seconds").notNull().default(300),
   serviceFeeBps: integer("service_fee_bps").notNull().default(0), gstBps: integer("gst_bps").notNull().default(0), queueEnabled: integer("queue_enabled", { mode: "boolean" }).notNull().default(false), concurrentCheckoutLimit: integer("concurrent_checkout_limit").notNull().default(500),
   createdAt: createdAt(), updatedAt: updatedAt(),
 }, (table) => [index("events_city_status_date").on(table.city, table.status, table.startsAt)]);

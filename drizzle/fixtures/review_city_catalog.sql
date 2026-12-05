@@ -37,10 +37,10 @@ VALUES
   ('seed-pune-29', 'pune-strings-by-the-hills', 'Strings by the Hills', 'An evening of strings and Indian classical music in a warm, close room.', 'Classical', 'Hillview Concert Hall', 'Pune', unixepoch('2027-03-13 13:30:00'), unixepoch('2027-03-13 17:00:00')),
   ('seed-pune-30', 'pune-almost-sunday', 'Almost Sunday', 'A witty new play about the plans we make and the ones we cancel.', 'Theatre', 'Central Pune Stage', 'Pune', unixepoch('2027-03-27 13:30:00'), unixepoch('2027-03-27 17:00:00'))
 )
-INSERT INTO events(id,organizer_id,slug,title,description,category,venue_name,venue_address,city,starts_at,ends_at,cancellation_policy,currency,status,preview_only,inventory_mode,service_fee_bps,gst_bps,hold_seconds,queue_enabled,concurrent_checkout_limit)
+INSERT INTO events(id,organizer_id,slug,title,description,category,venue_name,venue_address,city,starts_at,ends_at,cancellation_policy,currency,status,preview_only,inventory_mode,max_seats_per_user,service_fee_bps,gst_bps,hold_seconds,queue_enabled,concurrent_checkout_limit)
 SELECT id,'bookmyseat-originals',slug,title,description,category,venue_name,'',city,starts_at,ends_at,
   'If the event is cancelled or rescheduled, the organizer will contact ticket holders with next steps.',
-  'INR','on_sale',1,'central',700,1800,300,0,500
+  'INR','on_sale',1,'central',1,700,1800,300,0,500
 FROM catalog
 WHERE NOT EXISTS (SELECT 1 FROM events WHERE status IN ('on_sale','sold_out'));
 
