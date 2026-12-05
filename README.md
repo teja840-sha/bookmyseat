@@ -4,6 +4,12 @@ A ticketing product for real events: discover a show, choose seats from its publ
 
 Production contains no real inventory. A 30-show fictional review catalogue is available in `drizzle/fixtures/review_city_catalog.sql`; its events are marked preview-only, visibly labeled, and rejected by the hold API. These listings and seat maps are for browsing only, never venue-authorized tickets. Razorpay and customer sign-in remain fail-closed until production credentials are configured.
 
+## Start here
+
+From the repository root, run `npm ci && npm test`. This runs the booking tests locally against migrated, in-memory SQLite. It needs no Cloudflare account, credentials, or external services; payment tests use dummy provider responses and a signed test webhook.
+
+For the core path, read [DESIGN.md](DESIGN.md), then follow `createHold` and `finalizeCapturedPayment` in `server/api.ts`. The database constraints and defaults are in `db/schema.ts`; the contention, expiry, duplicate-tab, and payment tests are in `tests/booking-concurrency.test.mjs`. The UI and partner API are additional product scope around that path.
+
 ## Booking journey
 
 Every event allows one seat per buyer. The take-home event follows the same limit from the brief. Holds last five minutes; a booking is confirmed only after payment capture.
@@ -40,19 +46,6 @@ node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1
 ```
 
 Apply the numbered production migrations in `drizzle/`, in order. For local UI review, apply `drizzle/fixtures/review_city_catalog.sql` to the local database after the schema migrations. A deployment may also load the fixture for a visibly labeled preview catalogue; the `preview_only` flag and server guard reject holds and ticket sales. Do not convert preview records into real listings; publish authorized inventory through `/api/admin/events` instead. Then start the app with `npm run dev`.
-
-## Run the tests from a fresh clone
-
-With Node.js `>=22.13.0` installed, the complete test setup is:
-
-```sh
-git clone https://github.com/teja840-sha/bookmyseat.git
-cd bookmyseat
-npm ci
-npm test
-```
-
-No Cloudflare account, `.dev.vars`, Razorpay credentials, or external service is needed. The tests apply the numbered schema migrations to a temporary in-memory SQLite database and generate their own event, seats, buyer sessions, and payment records. The take-home event fixture enforces one seat per buyer. The payment test stubs the Razorpay order response and sends a locally signed dummy `payment.captured` webhook; it checks idempotent confirmation and a void test ticket without contacting Razorpay or charging anyone. All fixture data disappears when the test process exits. This verifies the application's payment handling, not Razorpay's live gateway integration.
 
 ## Runtime configuration
 

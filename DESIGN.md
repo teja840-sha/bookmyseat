@@ -41,7 +41,7 @@ Decision. Use unique `seat_id` claims in one D1 batch; commit the whole group or
 
 Rationale. Hardest brief requirement: the unique claim serializes buyers; read-then-write can double-sell.
 
-Trade-off accepted. Losers refresh; SQLite checks logic, not D1 capacity.
+Trade-off accepted. If another buyer claims a seat first, the conflicting request must refresh availability and choose again. SQLite verifies the claim logic; it does not measure D1 capacity.
 
 ### Decision 3: Let database time decide hold expiry
 
@@ -55,7 +55,7 @@ Rationale. Ownership cannot depend on cleanup timing.
 
 Trade-off accepted. One active group per buyer/event; changed retries conflict.
 
-### Decision 4: Make event admission configurable (least sure)
+### Decision 4: Make event admission configurable
 
 Problem. “Large crowd” gives no arrival rate, wait target, or D1 limit.
 
@@ -91,7 +91,7 @@ Rationale. Retries preserve bookings without duplicate tickets.
 
 Trade-off accepted. Delivery is eventual; monitor stuck records.
 
-### Decision 7: Start with D1 and benchmark the hot event
+### Decision 7: Start with D1 for this workload (least-certain decision)
 
 Problem. D1's 10× write capacity is unmeasured; SQLite cannot prove it.
 
@@ -99,9 +99,9 @@ Alternatives. Start on PostgreSQL or benchmark paced D1.
 
 Decision. Start with D1; benchmark 10× before a real sale.
 
-Rationale. One ledger suits 500 seats; the queue only paces arrivals.
+Rationale. One ledger suits the brief's 500 seats; the queue only paces arrivals. The brief permits SQLite, and atomic seat claims are the correctness boundary.
 
-Trade-off accepted. If targets fail, move claims to PostgreSQL with IDs/idempotency unchanged.
+Trade-off accepted. I am least certain about D1's capacity at a real on-sale rate because the brief gives no arrival rate or latency target. The SQLite stress test proves claim behavior, not D1 capacity. Before a public sale, I would test the expected burst against D1; if it misses the agreed latency or error target, I would move the hot claim transaction to PostgreSQL and keep the same seat IDs and idempotency contract.
 
 ## System shape
 
