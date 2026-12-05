@@ -1,109 +1,118 @@
-# Seat holds for a 500-seat on-sale
+# BookMySeat: a 500-seat on-sale
 
-## Facts and assumptions
+## Summary
 
-- **Brief facts:** 500 seats; 10:00 on-sale; one seat per buyer; five-minute hold. Local SQLite is allowed; expiry and concurrency are optional stretches.
-- **Repo facts:** tests use migrated SQLite and dummy payment evidence; they do not prove D1 capacity or live gateway behavior.
-- **Assumptions:** no venue feed or partner contract was supplied. Channels need an approved shared source or exact allocation; a shared database with BMS, District, or Paytm is not assumed.
+At 10:00, a crowd races for 500 seats. An atomic database claim gives each seat one owner; holds expire after five minutes. Queue admission and payment are separate from seat correctness.
 
-## System shape and authority
+## Important facts
+
+1. The event opens at 10:00 and has 500 seats.
+2. One person may book one seat.
+3. A hold expires after five minutes unless confirmed.
+4. SQLite or an in-memory store is allowed. Expiry, concurrency, and ten-times-crowd work are optional stretches.
+
+## Assumptions
+
+The brief supplies no venue feed or partner contract. Cross-channel use assumes venue-authorized shared inventory or exact allocations; it does not assume BMS, District, or Paytm share a database with BookMySeat.
+
+D1 is a deployment choice, not a brief requirement. Tests use in-memory SQLite and dummy payments; they do not prove D1 capacity or live gateway behavior.
+
+## Important technical decisions
+
+### Decision 1: Require venue authority for cross-channel inventory
+
+Problem. The brief gives no partner inventory contract.
+
+Alternatives. Shared venue API, exact allocation, or independent listings.
+
+Decision. Sell only venue-authorized shared inventory or this channel's allocation.
+
+Rationale. A local database cannot lock a seat on an unintegrated marketplace.
+
+Trade-off accepted. Shared access needs venue integration; allocations fragment seats.
+
+### Decision 2: Reserve seats atomically (hardest decision from the brief)
+
+Problem. At 10:00, many buyers race for the same seat.
+
+Alternatives. Read then write or a separate lock service.
+
+Decision. Use unique `seat_id` claims in one D1 batch; commit the whole group or none.
+
+Rationale. Hardest brief requirement: the unique claim serializes buyers; read-then-write can double-sell.
+
+Trade-off accepted. Losers refresh; SQLite checks logic, not D1 capacity.
+
+### Decision 3: Let database time decide hold expiry
+
+Problem. Two tabs and delayed cleanup can retain stale claims.
+
+Alternatives. Cron cleanup or database-time checks.
+
+Decision. Check D1 time; allow one active buyer/event hold; replay matching idempotency digests.
+
+Rationale. Ownership cannot depend on cleanup timing.
+
+Trade-off accepted. One active group per buyer/event; changed retries conflict.
+
+### Decision 4: Make event admission configurable (least sure)
+
+Problem. “Large crowd” gives no arrival rate, wait target, or D1 limit.
+
+Alternatives. Direct claims, edge rate limit, or per-event FIFO queue.
+
+Decision. Keep admission configurable; set leases and checkout cap from load tests.
+
+Rationale. Queue paces arrivals; only the database claim prevents double-selling.
+
+Trade-off accepted. For this take-home, disable the queue until tests show need; enable and tune it for a public sale. It adds waits and reconnect recovery.
+
+### Decision 5: Confirm from payment evidence
+
+Problem. Redirects can be forged; webhooks repeat or arrive late.
+
+Alternatives. Trust redirects or verify and deduplicate signed events.
+
+Decision. Create orders from the quote; match signed capture or partner reference, amount, and currency.
+
+Rationale. Payment evidence, not browser return, confirms the booking.
+
+Trade-off accepted. Late capture needs a refund, not a ticket.
+
+### Decision 6: Commit delivery intent with the booking
+
+Problem. Crashes can lose notifications; webhooks can repeat.
+
+Alternatives. Send inline or persist transactional inbox/outbox records.
+
+Decision. Commit booking and outbox together; deduplicate webhook retries.
+
+Rationale. Retries preserve bookings without duplicate tickets.
+
+Trade-off accepted. Delivery is eventual; monitor stuck records.
+
+### Decision 7: Start with D1 and benchmark the hot event
+
+Problem. D1's 10× write capacity is unmeasured; SQLite cannot prove it.
+
+Alternatives. Start on PostgreSQL or benchmark paced D1.
+
+Decision. Start with D1; benchmark 10× before a real sale.
+
+Rationale. One ledger suits 500 seats; the queue only paces arrivals.
+
+Trade-off accepted. If targets fail, move claims to PostgreSQL with IDs/idempotency unchanged.
+
+## System shape
 
 ![System architecture](docs/diagrams/system-architecture.svg)
 
 [Open the editable draw.io system-architecture diagram](docs/diagrams/system-architecture.drawio).
 
-One Worker serves the APIs; D1 arbitrates claims. Other channels require venue-approved shared inventory or allocations. A per-event queue meters arrivals; signed Razorpay capture or authorized partner settlement confirms bookings.
+One Worker serves customer, organizer, and partner APIs. D1 stores events, seats, holds, claims, bookings, payments, and delivery records. Razorpay reports capture.
 
-## Data and hold lifecycle
+## Hold and confirmation path
 
-Events store sale window, map version, price, buyer cap, and authority; seats have stable IDs. Holds freeze buyer/channel, request digest, quote, status, and expiry. Unique claims and one active buyer/event hold protect inventory. Bookings, payments, tickets, webhook inbox, and outbox record settlement.
-
-1. Validate identity, sale time, admission, cap, map, price, and idempotency. Same key/payload replays; changed payload conflicts.
-2. One D1 batch expires stale claims and claims all seats or none. Unique `seat_id` settles races; database time controls reclaim.
-3. Pay the frozen quote; signed capture or authorized partner proof confirms while valid. Commit booking, tickets, and outbox together; late capture needs a refund.
-
-## Important technical decisions
-
-### Decision 1: Gate cross-channel inventory on venue authority (assumption)
-
-**Problem.** The brief provides no partner inventory API or ownership contract.
-
-**Alternatives.** Shared venue feed, exact allocation, or uncoordinated listings.
-
-**Decision.** Require venue authorization; use its feed or sell only assigned seats.
-
-**Rationale.** A local claim cannot coordinate with an unintegrated marketplace.
-
-**Trade-off accepted.** Shared access needs an agreement; allocations fragment availability. Neither is supplied here.
-
-### Decision 2: Reserve seats atomically (hardest decision from the brief)
-
-**Problem.** At 10:00, many buyers can race for one seat.
-
-**Alternatives.** Read-then-write or a lock service.
-
-**Decision.** Claim all seats in one D1 batch with unique `seat_id`.
-
-**Rationale.** Hardest brief requirement: exactly one winner; multi-seat holds commit all or nothing.
-
-**Trade-off accepted.** Losing requests refresh availability.
-
-### Decision 3: Make expiry and retries database decisions
-
-**Problem.** Tabs, retries, and delayed cleanup can leave stale claims.
-
-**Alternatives.** Depend on cleanup or check expiry using database time.
-
-**Decision.** Check expiry in D1; allow one active hold per buyer/event; replay matching idempotency digests.
-
-**Rationale.** Cleanup timing cannot decide seat ownership.
-
-**Trade-off accepted.** One active group per event; changed retries conflict.
-
-### Decision 4: Use the queue for admission, not seat correctness
-
-**Problem.** A 10:00 spike overloads writes; proxy limits do not ensure fairness.
-
-**Alternatives.** Open admission or a per-event waiting room.
-
-**Decision.** Use FIFO admission and expiring leases; cap checkout to measured capacity.
-
-**Rationale.** The queue paces demand; D1 claims still prevent double-selling.
-
-**Trade-off accepted.** Expiry and reconnects add queue recovery paths.
-
-### Decision 5: Confirm only from payment evidence
-
-**Problem.** Redirects or duplicate/late webhooks can falsely confirm.
-
-**Alternatives.** Trust redirects or verify signed provider events.
-
-**Decision.** Use the frozen quote; verify/deduplicate captures; match partner reference, amount, currency.
-
-**Rationale.** Captured-payment evidence confirms a booking.
-
-**Trade-off accepted.** Late capture requires a refund, not a ticket.
-
-### Decision 6: Commit delivery intent with the booking
-
-**Problem.** Crashes lose notifications; webhooks repeat.
-
-**Alternatives.** Send inline or persist inbox/outbox records transactionally.
-
-**Decision.** Commit booking and outbox together; deduplicate webhooks and retry delivery idempotently.
-
-**Rationale.** Retries preserve bookings and prevent duplicate tickets.
-
-**Trade-off accepted.** Delivery is eventual; stuck records need monitoring.
-
-### Decision 7: Start with D1 and measure its hot-event limit (least sure)
-
-**Problem.** D1's 10× hot-event write capacity is unmeasured; SQLite tests do not prove it.
-
-**Alternatives.** Start on PostgreSQL or pace D1 traffic.
-
-**Decision.** Start with D1; benchmark a 10× burst before a sale.
-
-**Rationale.** One ledger suits 500 seats; admission can pace writes.
-
-**Trade-off accepted.** If targets fail, move claims to PostgreSQL without changing seat IDs or idempotency.
+1. Check identity, sale time, admission, one-seat cap, map, price, and idempotency.
+2. In one batch, expire stale claims and claim the unique `seat_id`; a competitor loses.
+3. Confirm the frozen quote from verified capture while valid; commit booking, ticket, and outbox. Refund late capture.
